@@ -1,0 +1,128 @@
+# =========================
+# Python
+# =========================
+
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual Environments
+venv/
+.venv/
+env/
+ENV/
+
+# =========================
+# Environment Variables
+# =========================
+
+.env
+.env.local
+.env.*
+
+# =========================
+# IDEs
+# =========================
+
+.vscode/
+.idea/
+
+# =========================
+# Jupyter
+# =========================
+
+.ipynb_checkpoints/
+
+# =========================
+# Testing
+# =========================
+
+.pytest_cache/
+.coverage
+htmlcov/
+
+# =========================
+# Type Checking
+# =========================
+
+.mypy_cache/
+.pyre/
+.ruff_cache/
+
+# =========================
+# Build Artifacts
+# =========================
+
+build/
+dist/
+*.egg-info/
+
+# =========================
+# Logs
+# =========================
+
+*.log
+logs/
+
+# =========================
+# OS Files
+# =========================
+
+.DS_Store
+Thumbs.db
+
+# =========================
+# LangSmith / Tracing
+# =========================
+
+.langsmith/
+
+# =========================
+# Research Outputs
+# =========================
+
+outputs/
+reports/
+exports/
+
+# =========================
+# Local Data
+# =========================
+
+data/
+downloads/
+cache/
+
+# =========================
+# Temporary Files
+# =========================
+
+tmp/
+temp/
+
+# =========================
+# Model Artifacts
+# =========================
+
+models/*.gguf
+models/*.bin
+models/*.safetensors
+
+# =========================
+# Generated Docs
+# =========================
+
+*.pdf
+*.docx
+*.pptx
+
+# =========================
+# SQLite Databases
+# =========================
+
+*.db
+*.sqlite
+*.sqlite3
+
+*.md
+*.txt

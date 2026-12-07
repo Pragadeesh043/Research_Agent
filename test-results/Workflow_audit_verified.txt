@@ -1,0 +1,101 @@
+
+### summary
+Query: Summarize the entire attached FastAPI handbook in eight bullets from basics through deployment and operations.
+[GRAPH] Running planner
+EVENT: planner
+{'is_simple': False, 'research_tasks': []}
+[GRAPH] Running writer
+Writer Revision: 0
+[WRITER] Using 0 selected sources; research notes capped.
+EVENT: writer
+[GRAPH] Running reviewer
+EVENT: reviewer
+{'is_approved': False, 'revision_count': 1, 'review_feedback': '[• The draft could benefit from a more detailed and concise summary of the main topics in the FastAPI handbook. • Some of the bullet points may be too long or contain unnecessary information. • The draft could include more concrete examples or code snippets to illustrate key concepts. • The formatting and organization of the bullet points could be improved for better readability. • The draft could include more explicit citations to the original research evidence, especially for claims or statements that are not directly supported by the evidence. • The tone of the draft could be more formal and objective, avoiding any language that may be perceived as promotional or biased. • The draft could include more explicit guidance on how to apply the concepts and principles discussed in the handbook to real-world scenarios. • The draft could benefit from more attention to grammar, punctuation, and spelling errors. • The formatting and organization of the document could be improved for better readability and consistency.]'}
+[GRAPH] Running writer
+Writer Revision: 1
+[WRITER] Using 0 selected sources; research notes capped.
+EVENT: writer
+[GRAPH] Running reviewer
+EVENT: reviewer
+{'is_approved': False, 'revision_count': 2, 'review_feedback': '[["Ensure all user requirements are addressed and important aspects of the request are missing.", "The draft does not adequately address the original question.", "The level of detail is not appropriate."]]'}
+[GRAPH] Running writer
+Writer Revision: 2
+[WRITER] Using 0 selected sources; research notes capped.
+
+### summary
+Query: Summarize the entire attached FastAPI handbook in eight bullets from basics through deployment and operations.
+[GRAPH] Running planner
+EVENT: planner
+{'is_simple': False, 'research_tasks': []}
+[GRAPH] Running writer
+Writer Revision: 0
+[WRITER] Using 0 selected sources; research notes capped.
+ERROR [summary]: TypeError: Client.chat() got an unexpected keyword argument 'num_predict'
+
+### web-edit
+Query: What changed in Python recently? Cover language and performance changes.
+[GRAPH] Running planner
+EVENT: planner
+{'is_simple': False, 'research_tasks': ['Search for recent Python language updates and changes.', 'Check official Python documentation for performance enhancements.', 'Look for recent news articles and blog posts discussing Python changes.']}
+[GRAPH] Running approve_research_plan
+EVENT: __interrupt__
+INTERRUPT: {'name': 'parallel_web_research', 'args': {'queries': ['Search for recent Python language updates and changes.', 'Check official Python documentation for performance enhancements.', 'Look for recent news articles and blog posts discussing Python changes.']}, 'purpose': 'Run these independent web searches in parallel.'} decision: edit
+[GRAPH] Running approve_research_plan
+EVENT: approve_research_plan
+[GRAPH] Running parallel_search
+[PARALLEL RESEARCH] Searching: Python latest stable release official python.org what is new
+Tool Searching: Python latest stable release official python.org what is new
+Tool Retrieved 5 results
+EVENT: parallel_search
+[GRAPH] Running merge_research
+EVENT: merge_research
+[GRAPH] Running researcher
+[RESEARCHER] Starting research...
+[RESEARCHER] Tool selected: tavily_search
+[RESEARCHER] Arguments: {'query': 'Python 3.14 changes', 'max_results': '10'}
+EVENT: researcher
+[GRAPH] Running approval
+EVENT: approval
+[GRAPH] Running execute_tools
+[TOOL START] tavily_search
+Tool Searching: Python 3.14 changes
+Tool Retrieved 5 results
+[TOOL END] tavily_search
+[TOOL OUTPUT] [{"title": "What's New in Python 3.14: Key Changes Explained - Arc Employer Blog", "url": "https://arc.dev/employer-blog/whats-new-in-python-3-14-key-changes", "snippet": "## Frequently Asked Questions\n\n### What’s New in Python 3.14?\n\nThe headline changes are template strings (t-strings) for saf
+EVENT: execute_tools
+[GRAPH] Running researcher
+[RESEARCHER] Starting research...
+[RESEARCHER] Research completed. Preparing findings for Writer.
+EVENT: researcher
+[GRAPH] Running supervisor
+[SUPERVISOR] Passing collected evidence to writer.
+EVENT: supervisor
+[GRAPH] Running writer
+Writer Revision: 0
+[WRITER] Using 5 selected sources; research notes capped.
+EVENT: writer
+[GRAPH] Running reviewer
+EVENT: reviewer
+{'is_approved': True, 'revision_count': 0, 'review_feedback': ''}
+[GRAPH] Running polisher
+EVENT: polisher
+SOURCES: [('What’s New In Python 3.13 — Python 3.15.2 documentation', 'https://docs.python.org/3/whatsnew/3.13.html'), ('Python Release Python 3.13.0 | Python.org', 'https://www.python.org/downloads/release/python-3130'), ('Python Release Python 3.14.0 | Python.org', 'https://www.python.org/downloads/release/python-3140'), ("Latest Python Version (2025) – What's New in Python 3.14?", 'https://www.liquidweb.com/blog/latest-python-version'), ('What’s new in Python 3.14 — Python 3.15.2 documentation', 'https://docs.python.org/3/whatsnew/3.14.html'), ("What's New in Python 3.14: Key Changes Explained - Arc Employer Blog", 'https://arc.dev/employer-blog/whats-new-in-python-3-14-key-changes'), ('Python 3.14 — New Features, Internal Changes & Migration Guide', 'https://www.c-sharpcorner.com/article/whats-new-in-python-3-14-deep-dive-for-developers'), ('Python 3.14 Is Coming: 5 Changes That Actually Matter', 'https://releaserun.github.io/stories/python-314.html'), ('"Python 3.14: New Features and Changes" | Rubem Didini posted on the topic | LinkedIn', 'https://www.linkedin.com/posts/rubem-didini-7a67083_whats-new-in-python-314-activity-7382827155363237888-ZBfG'), ('Python 3.14 | daily.dev', 'https://daily.dev/posts/python-3-14-4kahdywqw')]
+ELAPSED: 19.8 seconds
+FINAL: What changed in Python recently?
+
+Language changes:
+
+*   Function, class, and module annotations are no longer evaluated eagerly in Python 3.14. Instead, they are stored in a deferred form, which can be evaluated on demand using the `annotationlib` module. [1](<https://www.python.org/downloads/release/python-3140>)
+*   Template string literals (t-strings) have been introduced, allowing for custom string processing using a familiar syntax. [1](<https://www.python.org/downloads/release/python-3140>)
+*   Support for subinterpreters in the standard library has been added, enabling more scalable and safer concurrency. [3](<https://www.linkedin.com/posts/rubem-didini-7a67083_whats-new-in-python-314-activity-7382827155363237888-ZBfG>)
+*   The `-X context_aware_warnings` flag has been introduced, toggling whether `catch_warnings` uses context variables to manage warning filters in asynchronous or threaded code. [2](<https://www.c-sharpcorner.com/article/whats-new-in-python-3-14-deep-dive-for-developers>)
+
+Performance changes:
+
+*   The performance penalty on single-threaded code has been reduced by around 5-10%, making multi-threaded execution more practical. [2](<https://www.c-sharpcorner.com/article/whats-new-in-python-3-14-deep-dive-for-developers>)
+*   The specializing adaptive interpreter (PEP 659) now works in free-threaded mode, further improving performance. [1](<https://www.python.org/downloads/release/python-3140>)
+
+Other notable changes:
+
+*   Improved error messages with clearer and more helpful feedback when hitting a bug or typo. [3](<https://www.linkedin.com/posts/rubem-didini-7a67083_whats-new-in-python-314-activity-7382827155363237888-ZBfG>)
+*   Core optimizations have delivered faster, smoother execution without requiring any code changes. [3](<https://www.linkedin.com/posts/rubem-didini-7a67083_whats-new-in-python-314-activity-7382827155363237888-ZBfG>)

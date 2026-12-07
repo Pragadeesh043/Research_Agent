@@ -1,0 +1,15 @@
+HANDBOOK 127863 bytes 71 chunks
+RETRIEVAL flush commit rollback refresh SQLAlchemy ['Document: fastapi-handbook.md (chunk 1)', 'Document: fastapi-handbook.md (chunk 24)', 'Document: fastapi-handbook.md (chunk 25)', 'Document: fastapi-handbook.md (chunk 26)', 'Document: fastapi-handbook.md (chunk 28)', 'Document: fastapi-handbook.md (chunk 53)', 'Document: fastapi-handbook.md (chunk 66)', 'Document: fastapi-handbook.md (chunk 71)'] writer slice ['Document: fastapi-handbook.md (chunk 1)', 'Document: fastapi-handbook.md (chunk 24)']
+RETRIEVAL CORS preflight origins ['Document: fastapi-handbook.md (chunk 2)', 'Document: fastapi-handbook.md (chunk 6)', 'Document: fastapi-handbook.md (chunk 33)', 'Document: fastapi-handbook.md (chunk 34)', 'Document: fastapi-handbook.md (chunk 35)', 'Document: fastapi-handbook.md (chunk 41)', 'Document: fastapi-handbook.md (chunk 50)', 'Document: fastapi-handbook.md (chunk 51)'] writer slice ['Document: fastapi-handbook.md (chunk 2)', 'Document: fastapi-handbook.md (chunk 6)']
+RETRIEVAL Summarize the entire FastAPI handbook ['Document: fastapi-handbook.md (chunk 1)', 'Document: fastapi-handbook.md (chunk 2)', 'Document: fastapi-handbook.md (chunk 10)', 'Document: fastapi-handbook.md (chunk 19)', 'Document: fastapi-handbook.md (chunk 20)', 'Document: fastapi-handbook.md (chunk 33)', 'Document: fastapi-handbook.md (chunk 37)', 'Document: fastapi-handbook.md (chunk 71)'] writer slice ['Document: fastapi-handbook.md (chunk 1)', 'Document: fastapi-handbook.md (chunk 2)']
+RETRIEVAL lunar station access code ['Document: fastapi-handbook.md (chunk 15)', 'Document: fastapi-handbook.md (chunk 28)', 'Document: fastapi-handbook.md (chunk 29)', 'Document: fastapi-handbook.md (chunk 30)', 'Document: fastapi-handbook.md (chunk 31)', 'Document: fastapi-handbook.md (chunk 55)', 'Document: fastapi-handbook.md (chunk 61)', 'Document: fastapi-handbook.md (chunk 62)'] writer slice ['Document: fastapi-handbook.md (chunk 15)', 'Document: fastapi-handbook.md (chunk 28)']
+[MODEL] Primary failed (RuntimeError); using local fallback.
+FALLBACK wrapper pass, configured writing fallback: False
+SQLITE history / explicit save / FTS / export: True
+2026-12-06 23:17:14.982 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+STREAMLIT initial render passes
+[GRAPH] Running planner
+[GRAPH] Running approve_research_plan
+[GRAPH] Running approve_research_plan
+[GRAPH] Running no_evidence
+CHECKPOINT reopened; reject reached no_evidence
