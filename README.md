@@ -35,13 +35,24 @@ Before writing, the workflow selects a bounded set of source records across the 
 
 ## Persistent sessions, database, and MCP
 
-Install the additional packages with `pip install -r requirements-extra.txt`. The terminal now stays open after each answer. Use `/save` to save the most recent completed report to `research.sqlite3`, `/history` to inspect turns, `/new` for a new conversation, and `/exit` to quit. The active conversation ID and pending graph approvals survive process restarts through SQLite checkpoints. An ordinary answer is not saved as a research report. Saved reports are also exported as Markdown under `research_files/` for the read-only MCP server. Existing `research_notes.jsonl` entries are imported once and the original file is retained as a backup.
+The terminal now stays open after each answer. Use `/save` to save the most recent completed report to `research.sqlite3`, `/history` to inspect turns, `/new` for a new conversation, and `/exit` to quit. The active conversation ID and pending graph approvals survive process restarts through SQLite checkpoints. An ordinary answer is not saved as a research report. Existing `research_notes.jsonl` entries are imported once and the original file is retained as a backup.
 
-The read-only filesystem MCP server sees only `research_files/`. Place reference files there to make them discoverable through MCP. The default command uses `npx -y @modelcontextprotocol/server-filesystem`; Node.js and the package must be available. Override the executable and package command with `MCP_FILESYSTEM_COMMAND` if needed. MCP availability is shown at startup; the app remains usable if the server is unavailable. Database writes use the local validated save tool, never MCP.
+The app starts a local Python MCP server over stdio to search and read SQLite reports. Explicit saves use a separate server session with the write tool enabled. The researcher has access to search and read only. Enter `/report <id>` in the terminal or Streamlit chat to read a saved report by its ID. Existing SQLite reports remain available, and saves create no Markdown exports. LangGraph checkpoints and chat history still use SQLite directly.
 
 ## Streamlit chat
 
-Install `requirements-extra.txt`, then run `streamlit run streamlit_app.py`. The chat shows completed graph nodes, review verdicts, conversation history, a rough context estimate, document upload, and tool approval controls. Pending approvals resume from SQLite.
+Web approval expires after 30 seconds. On expiry, the workflow attempts an
+offline answer and explains when it cannot verify current details. A pending
+approval is checked again when the app reopens. In Streamlit, **Reset context**
+keeps visible chat history and saved reports but excludes earlier turns from
+future model prompts. The context panel shows Ollama's measured input and
+output tokens for the latest and largest measured model calls in the current turn.
+
+In the terminal, use `python main.py --trace-handoffs` for longer, redacted
+handoff previews. Research revisions can request up to two distinct, targeted
+follow-up searches per turn through the supervisor.
+
+Install `requirements.txt`, then run `streamlit run streamlit_app.py`. The chat shows completed graph nodes, review verdicts, conversation history, a rough context estimate, document upload, and tool approval controls. Pending approvals resume from SQLite.
 
 ## Workflow evaluation
 

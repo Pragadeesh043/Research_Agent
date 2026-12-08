@@ -2,10 +2,7 @@
 """Research agent with bounded tool execution and human approval."""
 
 import json
-import re
-from uuid import uuid4
 from langchain_core.messages import (
-    AIMessage,
     SystemMessage,
     HumanMessage,
     ToolMessage,
@@ -13,10 +10,10 @@ from langchain_core.messages import (
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
+from utils.workflow_runtime import approval_decision, redact
 from models.ollama_models import reasoning_model
 from tools.search_tool import tavily_search
-from tools.research_db import search_research_db, save_research_db
-from tools.filesystem_mcp import list_research_files, read_research_file, search_research_files
+from tools.research_mcp import READ_TOOLS, get_research_report, search_research_reports
 
 from prompts.researcher_prompt import RESEARCHER_PROMPT
 from state import ResearchState
@@ -31,11 +28,8 @@ TOOLS = {
     tool.name: tool
     for tool in (
         tavily_search,
-        search_research_db,
-        save_research_db,
-        list_research_files,
-        read_research_file,
-        search_research_files,
+        search_research_reports,
+        get_research_report,
     )
 }
 
@@ -54,28 +48,6 @@ def researcher_agent(
     print("[RESEARCHER] Starting research...", flush=True)
 
     messages = state.get("messages", [])
-    if (state.get('revision_needs_research') and state.get('review_feedback')
-            and state.get('revision_count') and not state.get('revision_started')
-            and state.get('web_approval') is not False):
-        feedback = state['review_feedback']
-        parts = re.split(r'(?<=[.!?])\s+|\n', feedback)
-        gap = next((part for part in parts if re.search(r'\b(?:lack|miss|omits?|cover)\w*\b', part, re.I)),
-                   next((part for part in parts if re.search(r'\b(?:source|evidence)\w*\b', part, re.I)), feedback))
-        query = f"{state['query'][:180]} {gap[:170]} academic museum official primary sources"
-        previous = {
-            str(call.get('args', {}).get('query', '')).casefold()
-            for message in messages for call in (getattr(message, 'tool_calls', None) or [])
-        }
-        if query.casefold() in previous:
-            query = f"{state['query'][:180]} {gap[:170]} scholarly archives specialist publications"
-        print(f"[RESEARCHER] Targeted evidence search: {query}", flush=True)
-        prefix = [] if messages else [SystemMessage(content=RESEARCHER_PROMPT)]
-        return {'messages': [*prefix, HumanMessage(content=(
-            f"Research question: {state['query']}\nEvidence gap: {gap[:350]}"
-        )), AIMessage(content='', tool_calls=[{
-            'name': 'tavily_search', 'args': {'query': query, 'max_results': 5}, 'id': str(uuid4()),
-        }])], 'revision_started': True}
-
     # A revision needs a fresh research objective, while retaining prior evidence.
     if state.get('review_feedback') and state.get('revision_count', 0) and not state.get('revision_started'):
         document_evidence = select_document_evidence(
@@ -155,7 +127,7 @@ def researcher_agent(
                 flush=True,
             )
             print(
-                f"[RESEARCHER] Arguments: {call['args']}",
+                f"[RESEARCHER] Arguments: {redact(str(call['args']))}",
                 flush=True,
             )
     else:
@@ -220,19 +192,23 @@ def approval_node(state: ResearchState):
 
     approved = []
     web_approval = state.get('web_approval')
+    approval_status = state.get('approval_status', '')
 
     for call in calls:
 
-        if call['name'] == 'save_research_db':
-            decision = {'action': 'reject', 'feedback': 'Use /save or ask to save the completed report after the answer.'}
-        elif call['name'] in ('search_research_db', 'list_research_files', 'read_research_file', 'search_research_files') or (call['name'] == 'tavily_search' and web_approval is True):
+        if call['name'] not in TOOLS:
+            decision = {'action': 'reject', 'feedback': 'This tool is not available to the researcher.'}
+        elif call['name'] in READ_TOOLS or (call['name'] == 'tavily_search' and web_approval is True):
             decision = {'action': 'approve'}
         elif call['name'] == 'tavily_search' and web_approval is False:
             decision = {'action': 'reject', 'feedback': 'Web access was rejected for this request.'}
         else:
-            decision = interrupt({'name': call['name'], 'args': call['args'], 'id': call['id']})
+            pending = {'name': call['name'], 'args': call['args'], 'id': call['id'],
+                       'deadline': state.get('approval_deadline')}
+            decision = approval_decision(pending, interrupt(pending))
             if call['name'] == 'tavily_search':
                 web_approval = decision.get('action') in ('approve', 'edit') if isinstance(decision, dict) else False
+                approval_status = decision.get('action', 'reject')
 
         action = (
             decision.get("action")
@@ -280,7 +256,7 @@ def approval_node(state: ResearchState):
             "rejection": feedback,
         })
 
-    return {"approved_calls": approved, "web_approval": web_approval}
+    return {"approved_calls": approved, "web_approval": web_approval, 'approval_status': approval_status}
 
 
 # --------------------------------------------------
@@ -294,6 +270,7 @@ def execute_tools(
 
     results = []
     sources = list(state.get('research_sources', []))
+    saved_reports = list(state.get('saved_reports', []))
     web_search_failed = state.get('web_search_failed', False)
 
     for call in state.get("approved_calls", []):
@@ -329,6 +306,15 @@ def execute_tools(
                 if tool_name == 'tavily_search' and isinstance(output, list):
                     sources.extend({'title': item.get('title', ''), 'url': item.get('url', ''),
                                     'snippet': item.get('snippet', '')} for item in output if isinstance(item, dict) and item.get('url'))
+                if tool_name in READ_TOOLS and str(output).startswith(('[', '{')):
+                    reports = json.loads(output)
+                    if isinstance(reports, dict):
+                        reports = [{**reports, 'finding': reports['report'][:1100]}]
+                    for report in reports:
+                        excerpt = {key: report[key] for key in ('id', 'topic', 'finding', 'sources', 'timestamp', 'created_at')
+                                   if key in report}
+                        saved_reports = [old for old in saved_reports if old.get('id') != excerpt.get('id')]
+                        saved_reports.insert(0, excerpt)
 
                 print(
                     f"[TOOL END] {tool_name}",
@@ -340,7 +326,10 @@ def execute_tools(
                            for item in output[:5] if isinstance(item, dict)]
                 content = json.dumps(compact, ensure_ascii=False, default=str)
             else:
-                content = str(output)[:2200]
+                limit = 8000 if tool_name == 'get_research_report' else 2200
+                content = str(output)
+                if len(content) > limit:
+                    content = content[:limit] + '\n[Tool result shortened for context.]'
 
         except Exception as exc:
             if tool_name == 'tavily_search':
@@ -349,12 +338,12 @@ def execute_tools(
             content = f"Tool execution failed: {exc}"
 
             print(
-                f"[TOOL ERROR] {tool_name}: {exc}",
+                f"[TOOL ERROR] {tool_name}: {redact(str(exc))}",
                 flush=True,
             )
 
         print(
-            f"[TOOL OUTPUT] {content[:300]}",
+            f"[TOOL OUTPUT] {redact(content)[:300]}",
             flush=True,
         )
 
@@ -371,5 +360,6 @@ def execute_tools(
         "approved_calls": [],
         "tool_rounds": state.get("tool_rounds", 0) + 1,
         "research_sources": sources,
+        "saved_reports": saved_reports[:5],
         "web_search_failed": web_search_failed,
     }

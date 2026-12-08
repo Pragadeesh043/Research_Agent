@@ -5,9 +5,16 @@ from urllib.parse import urlsplit
 from langchain_core.runnables import RunnableConfig
 
 from state import ResearchState
+from agents.supervisor_agent import needs_current_evidence
 
 
 def polisher_agent(state: ResearchState, config: RunnableConfig) -> dict:
+    notice = ''
+    if state.get('approval_status') == 'expired':
+        notice = 'Web approval expired. This response uses only information available without that search.'
+        if needs_current_evidence(state.get('query', '')):
+            notice += ' Current details could not be verified.'
+        notice += '\n\n'
     if not state.get('is_approved'):
         excerpts = []
         for item in state.get('draft_sources', []):
@@ -26,12 +33,12 @@ def polisher_agent(state: ResearchState, config: RunnableConfig) -> dict:
                 break
         if excerpts:
             return {'final_output': (
-                'I couldn’t verify a complete answer. The available evidence didn’t support '
+                notice + 'I couldn’t verify a complete answer. The available evidence didn’t support '
                 'a full response at the requested depth. These relevant source excerpts cover '
                 'only part of your question.\n\n' + '\n\n'.join(excerpts)
             )}
         return {'final_output': (
-            'I couldn’t verify an answer. I don’t have enough relevant, reliable evidence '
+            notice + 'I couldn’t verify an answer. I don’t have enough relevant, reliable evidence '
             'to cover the request at the requested depth.'
         )}
     sources = state.get('draft_sources', [])
@@ -48,4 +55,4 @@ def polisher_agent(state: ResearchState, config: RunnableConfig) -> dict:
                                          state.get('document_notes', ''), re.M))
     if filenames and not any(name in answer for name in filenames):
         answer += '\n\nDocument sources: ' + ', '.join(filenames)
-    return {'final_output': answer}
+    return {'final_output': notice + answer}

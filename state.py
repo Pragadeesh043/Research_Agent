@@ -21,6 +21,8 @@ class ResearchState(TypedDict, total=False):
     research_saved: bool
     revision_started: bool
     supervisor_search_requested: bool
+    supervisor_revision_search: bool
+    delegation: str
     document_notes: str
     document_chunks: list[dict]
     research_tasks: list[str]
@@ -29,6 +31,13 @@ class ResearchState(TypedDict, total=False):
     chat_history: list[dict]
     saved_reports: list[dict]
     draft_sources: list[dict]
+    coverage_gaps: list[str]
+    covered_objectives: list[str]
     web_search_failed: bool
     documents_attached: bool
     revision_needs_research: bool
+    approval_deadline: float | None
+    approval_status: str
+    followup_queries: list[str]
+    supervisor_context: Annotated[list[dict], operator.add]
+    model_usage: Annotated[list[dict], operator.add]

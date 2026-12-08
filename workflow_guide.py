@@ -13,7 +13,7 @@ the approved draft and resolves citations.
 | Technique | How this project uses it | Where to read |
 | --- | --- | --- |
 | Plan and execute | The planner classifies the request and proposes focused searches. | `agents/planner_agent.py` |
-| Router and supervisor | Conditional edges choose a path. The supervisor uses explicit rules to check whether current claims have relevant evidence. | `graph.py`, `agents/supervisor_agent.py` |
+| Router and supervisor | The supervisor delegates document retrieval, saved research recall, approved web searches, and targeted follow-ups. The reviewer owns draft quality. | `graph.py`, `agents/supervisor_agent.py` |
 | ReAct | The researcher alternates between model responses, tool calls, and tool results until it has findings or reaches its tool budget. | `agents/researcher_agent.py` |
 | Parallel research | Approved searches fan out into independent branches. The merge step deduplicates source URLs. | `agents/parallel_research.py` |
 | Reflection and adaptive planning | The reviewer evaluates the draft. A writing fix goes back to the writer. A missing fact or time period can trigger more research. | `agents/reviewer_agent.py`, `graph.py` |
@@ -21,7 +21,7 @@ the approved draft and resolves citations.
 | Document retrieval and summary | A project loader chunks TXT and Markdown. It ranks passages for targeted questions and samples chapter excerpts for summaries. | `tools/document_loader.py` |
 | Model fallback | An optional secondary writing model falls back to the primary model if its request fails. | `models/ollama_models.py` |
 | Guardrails | Tool arguments and citation IDs are validated. Tool rounds and reviews are bounded. An unapproved draft can fall back to labeled source excerpts. | `agents/researcher_agent.py`, `agents/reviewer_agent.py`, `agents/polisher_agent.py` |
-| Research memory and MCP | Explicit saves go into SQLite with full-text search. A read-only filesystem MCP server exposes research files through a separate tool interface. | `tools/research_db.py`, `tools/filesystem_mcp.py` |
+| Research memory and MCP | A local MCP server exposes SQLite full-text search and report retrieval. The host enables the save tool only for explicit saves. | `tools/research_db.py`, `tools/research_mcp.py`, `tools/research_mcp_server.py` |
 
 ### LangGraph modules and methods
 

@@ -8,8 +8,8 @@ from state import ResearchState
 from models.ollama_models import reasoning_model
 from prompts.planner_prompt import PLANNER_PROMPT
 from schemas.planner_schema import PlannerOutput
-import json
-from tools.research_db import search_reports
+from tools.protocol_scope import wants_mcp_overview, MCP_SCOPE
+from tools.research_coverage import report_objectives
 from agents.supervisor_agent import needs_current_evidence, is_brief_general_explanation, SOURCE_REQUEST
 
 EXPLICIT_LOOKUP = re.compile(r'\b(?:search|look up|web|official docs|references)\b', re.I)
@@ -61,7 +61,6 @@ def planner_agent(
     if output is None:
         output = PlannerOutput(plan='Identify the evidence required and answer the question.', is_simple=False, research_tasks=[])
 
-    saved_reports = search_reports(state['query'], 3)
     query = state['query']
     previous = state.get('chat_history', [])[-1:]
     conceptual_followup = bool(
@@ -71,13 +70,23 @@ def planner_agent(
     is_simple = (output.is_simple or is_brief_general_explanation(query) or conceptual_followup
                  ) and not needs_current_evidence(query) and not SOURCE_REQUEST.search(query) and not EXPLICIT_LOOKUP.search(query)
     research_tasks = [task.strip() for task in output.research_tasks[:3] if task.strip()]
+    if not is_simple:
+        research_tasks = report_objectives(query, research_tasks)
+        if len(research_tasks) > 1 and all(' ' not in task for task in research_tasks):
+            research_tasks = [f'{task} architecture concepts workflow official documentation'
+                              for task in research_tasks]
+    if wants_mcp_overview(query) and not is_simple:
+        research_tasks = [
+            'Model Context Protocol specification overview architecture hosts clients servers',
+            'Model Context Protocol specification tools resources prompts server capabilities',
+            'Model Context Protocol specification connection lifecycle and security boundaries',
+        ]
     if not state.get('document_chunks'):
         research_tasks = [task for task in research_tasks
                           if not any(term in task.casefold() for term in ('attached document', 'uploaded document', 'provided document'))]
     return {
-        "plan": f"Original subject and constraints: {state['query']}\nExecution plan: {output.plan}",
-        "research_notes": json.dumps(saved_reports, ensure_ascii=False),
-        "saved_reports": saved_reports,
+        "plan": f"Original subject and constraints: {state['query']}\nExecution plan: "
+                + (MCP_SCOPE if wants_mcp_overview(query) else output.plan),
         "is_simple": is_simple,
         "research_tasks": research_tasks if not state.get('document_chunks') and not is_simple else [],
     }

@@ -5,12 +5,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from langchain_core.tools import tool
-
 ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = ROOT / 'research.sqlite3'
 LEGACY_PATH = ROOT / 'research_notes.jsonl'
-RESEARCH_DIR = ROOT / 'research_files'
 
 
 def connect() -> sqlite3.Connection:
@@ -30,6 +27,8 @@ def connect() -> sqlite3.Connection:
         query TEXT NOT NULL, answer TEXT NOT NULL, created_at TEXT NOT NULL)''')
     connection.execute('''CREATE TABLE IF NOT EXISTS turn_traces (
         turn_id INTEGER PRIMARY KEY, events_json TEXT NOT NULL)''')
+    connection.execute('''CREATE TABLE IF NOT EXISTS context_boundaries (
+        thread_id TEXT PRIMARY KEY, after_turn_id INTEGER NOT NULL)''')
     connection.executescript('''CREATE TRIGGER IF NOT EXISTS reports_ai AFTER INSERT ON reports BEGIN
         INSERT INTO reports_fts(rowid, topic, report) VALUES (new.rowid, new.topic, new.report);
     END;
@@ -63,11 +62,21 @@ def record_turn(thread_id: str, query: str, answer: str, trace: list[str] | None
             db.execute('INSERT INTO turn_traces VALUES (?, ?)', (cursor.lastrowid, json.dumps(trace[-100:])))
 
 
-def conversation_history(thread_id: str, limit: int = 10) -> list[dict]:
+def reset_context_boundary(thread_id: str) -> None:
+    with connect() as db:
+        db.execute('''INSERT INTO context_boundaries(thread_id, after_turn_id)
+            VALUES (?, (SELECT COALESCE(MAX(id), 0) FROM turns WHERE thread_id = ?))
+            ON CONFLICT(thread_id) DO UPDATE SET after_turn_id = excluded.after_turn_id''',
+                   (thread_id, thread_id))
+
+
+def conversation_history(thread_id: str, limit: int = 10, *, for_model: bool = False) -> list[dict]:
     with connect() as db:
         rows = db.execute('''SELECT query, answer, created_at, events_json FROM turns
             LEFT JOIN turn_traces ON turn_traces.turn_id = turns.id
-            WHERE thread_id = ? ORDER BY turns.id DESC LIMIT ?''', (thread_id, limit)).fetchall()
+            WHERE turns.thread_id = ? AND (? = 0 OR turns.id > COALESCE(
+                (SELECT after_turn_id FROM context_boundaries WHERE thread_id = ?), 0))
+            ORDER BY turns.id DESC LIMIT ?''', (thread_id, for_model, thread_id, limit)).fetchall()
     result = []
     for row in reversed(rows):
         turn = dict(row)
@@ -113,15 +122,6 @@ def save_report(thread_id: str, topic: str, report: str, sources: list[dict]) ->
         db.execute('''INSERT INTO reports (id, thread_id, topic, report, sources_json, created_at)
             VALUES (?, ?, ?, ?, ?, ?)''', (report_id, thread_id, topic, report,
             json.dumps(sources, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
-    try:
-        RESEARCH_DIR.mkdir(exist_ok=True)
-        source_lines = [f"- {item.get('title', '')}: {item.get('url') or item.get('chunk', '')}"
-                        for item in sources[:100]]
-        (RESEARCH_DIR / f'{report_id}.md').write_text(
-            f'# {topic}\n\n{report}\n\n## Sources\n' + '\n'.join(source_lines) + '\n',
-            encoding='utf-8')
-    except OSError as exc:
-        print(f'[DB] Report saved, but Markdown export failed: {exc}', flush=True)
     return report_id
 
 
@@ -150,13 +150,14 @@ def search_reports(query: str, limit: int = 3) -> list[dict]:
     return results
 
 
-@tool
-def search_research_db(query: str, limit: int = 3) -> str:
-    """Search saved research reports by subject. Reports may be outdated."""
-    return json.dumps(search_reports(query, max(1, min(limit, 5))), ensure_ascii=False)
-
-
-@tool
-def save_research_db(thread_id: str, topic: str, report: str, sources: list[dict]) -> str:
-    """Save a completed research report only after an explicit user save request."""
-    return save_report(thread_id, topic, report, sources)
+def get_report(report_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute(
+            'SELECT id, thread_id, topic, report, sources_json, created_at FROM reports WHERE id = ?',
+            (report_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    report = dict(row)
+    report['sources'] = json.loads(report.pop('sources_json'))
+    return report

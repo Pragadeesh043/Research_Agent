@@ -29,7 +29,7 @@ AVAILABLE TOOLS:
    - Important claims require external verification.
    - Official documentation or reliable sources are needed.
 
-2. search_research_db
+2. search_research_reports
    Searches explicitly saved research reports in SQLite.
 
    Arguments:
@@ -43,12 +43,9 @@ AVAILABLE TOOLS:
    - Previously collected findings may reduce unnecessary
      web searches.
 
-3. list_research_files, read_research_file, search_research_files
-   Read and search the dedicated research folder through read-only MCP.
-
-4. save_research_db
-   Save only after the user explicitly requests it. The terminal /save command
-   handles saving the last completed report; do not save during ordinary research.
+3. get_research_report
+   Use a report ID returned by search_research_reports to retrieve the saved report.
+   Saved reports may be outdated.
 
 RESEARCH WORKFLOW:
 

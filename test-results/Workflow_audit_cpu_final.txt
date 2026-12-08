@@ -1,9 +1,0 @@
-
-### general
-Query: Explain in brief why CPUs rarely sustain 6 GHz.
-[GRAPH] Running planner
-ERROR [general]: ReadTimeout: timed out
-
-### follow-up
-Query: Why is sustaining that speed harder with all cores active?
-[GRAPH] Running planner

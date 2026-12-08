@@ -33,6 +33,10 @@ RESEARCH STRATEGY:
   and geography, society and economy, and political change and continuity.
   Prefer scholarly publications and museum or university collections.
   Avoid generic searches about how or where to do research.
+- For explicitly technical research, plan separate searches for architecture
+  and mechanisms, implementation and tradeoffs, and evaluation and failure
+  modes. Do not substitute generic industry use cases for technical coverage.
+- When multiple technologies are named, give each its own objective.
 - For previously researched topics, consider local notes before
   requesting new web searches.
 

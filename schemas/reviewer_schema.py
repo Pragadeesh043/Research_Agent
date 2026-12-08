@@ -1,17 +1,3 @@
-# from typing import Literal
-# from pydantic import BaseModel
-
-
-# class ReviewDecision(BaseModel):
-
-#     verdict: Literal[
-#         "APPROVED",
-#         "NEEDS_REVISION"
-#     ]
-
-#     feedback: str
-
-
 from typing import Literal
 from pydantic import BaseModel, Field
 
