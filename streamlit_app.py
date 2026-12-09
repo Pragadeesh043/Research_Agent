@@ -14,8 +14,8 @@ from agents.researcher_agent import TOOLS
 from main import make_payload, reset_context, save_last
 from utils.workflow_runtime import approval_decision, log_stream_event
 from tools.research_db import (
-    active_thread, conversation_history, migrate_legacy, new_thread, record_turn,
-)
+    active_thread, conversation_history, new_thread, record_turn,
+)# migrate_legacy,
 from tools.document_loader import MAX_DOCUMENT_BYTES
 from tools.research_mcp import open_saved_report
 from models.ollama_models import reasoning_model, writing_model
@@ -129,9 +129,9 @@ def _drive(payload, query: str) -> None:
     st.rerun()
 
 
-if 'thread_id' not in st.session_state:
-    migrate_legacy()
-    st.session_state.thread_id = active_thread()
+# if 'thread_id' not in st.session_state:
+#     migrate_legacy()
+st.session_state.thread_id = active_thread()
 
 st.title('Research Agents')
 st.caption('Local Ollama · LangGraph · SQLite research memory')

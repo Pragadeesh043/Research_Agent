@@ -7,7 +7,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = ROOT / 'research.sqlite3'
-LEGACY_PATH = ROOT / 'research_notes.jsonl'
+# LEGACY_PATH = ROOT / 'research_notes.jsonl'
 
 
 def connect() -> sqlite3.Connection:
@@ -87,30 +87,29 @@ def conversation_history(thread_id: str, limit: int = 10, *, for_model: bool = F
     return result
 
 
-def migrate_legacy() -> int:
-    """Import the old ledger once, preserving it unchanged as a backup."""
-    if not LEGACY_PATH.exists():
-        return 0
-    imported = 0
-    with connect() as db, LEGACY_PATH.open(encoding='utf-8') as file:
-        for number, line in enumerate(file, 1):
-            try:
-                item = json.loads(line)
-                if not isinstance(item, dict):
-                    continue
-            except ValueError:
-                continue
-            cursor = db.execute('''INSERT OR IGNORE INTO reports
-                (id, thread_id, topic, report, sources_json, created_at, legacy_key)
-                VALUES (?, ?, ?, ?, ?, ?, ?)''',
-                (str(uuid4()), 'legacy', str(item.get('topic', '')),
-                 str(item.get('finding', '')), json.dumps(item.get('sources') or
-                 [{'url': url} for url in item.get('source_urls', [])]),
-                 str(item.get('timestamp') or datetime.now(timezone.utc).isoformat()),
-                 f'jsonl:{number}'))
-            imported += cursor.rowcount
-    return imported
-
+# def migrate_legacy() -> int:
+#     """Import the old ledger once, preserving it unchanged as a backup."""
+#     if not LEGACY_PATH.exists():
+#         return 0
+#     imported = 0
+#     with connect() as db, LEGACY_PATH.open(encoding='utf-8') as file:
+#         for number, line in enumerate(file, 1):
+#             try:
+#                 item = json.loads(line)
+#                 if not isinstance(item, dict):
+#                     continue
+#             except ValueError:
+#                 continue
+#             cursor = db.execute('''INSERT OR IGNORE INTO reports
+#                 (id, thread_id, topic, report, sources_json, created_at, legacy_key)
+#                 VALUES (?, ?, ?, ?, ?, ?, ?)''',
+#                 (str(uuid4()), 'legacy', str(item.get('topic', '')),
+#                  str(item.get('finding', '')), json.dumps(item.get('sources') or
+#                  [{'url': url} for url in item.get('source_urls', [])]),
+#                  str(item.get('timestamp') or datetime.now(timezone.utc).isoformat()),
+#                  f'jsonl:{number}'))
+#             imported += cursor.rowcount
+#     return imported
 
 def save_report(thread_id: str, topic: str, report: str, sources: list[dict]) -> str:
     if not thread_id or not topic.strip() or not report.strip():

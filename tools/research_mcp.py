@@ -2,19 +2,14 @@
 import asyncio
 import json
 import sys
-
 from langchain_core.tools import tool
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-
 from tools import research_db
 
 READ_TOOLS = frozenset({'search_research_reports', 'get_research_report'})
-
-
 class ResearchMCPError(RuntimeError):
     """The research server could not complete the operation."""
-
 
 async def _request(name: str, arguments: dict | None = None, *, allow_save: bool = False):
     args = ['-m', 'tools.research_mcp_server', '--db', str(research_db.DB_PATH.resolve())]
@@ -39,13 +34,11 @@ def _call(name: str, arguments: dict | None = None, *, allow_save: bool = False)
     except Exception as exc:
         raise ResearchMCPError(f'Research storage is unavailable or the operation failed ({type(exc).__name__}).') from exc
 
-
 def discover_mcp_tools() -> list[str]:
     try:
         return _call('discover')
     except ResearchMCPError:
         return []
-
 
 @tool
 def search_research_reports(query: str, limit: int = 3) -> str:

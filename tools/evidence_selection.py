@@ -18,7 +18,7 @@ def select_sources(query: str, sources: list[dict], tasks: list[str] | None = No
     """Reserve evidence for each plan task before filling remaining slots by relevance."""
     unique = list({source.get('url'): source for source in sources if source.get('url')}.values())
     def subject_terms(text: str) -> set[str]:
-        return {'maya' if word == 'mayan' else word for word in terms(text)} - REQUEST_WORDS
+        return { word for word in terms(text)} - REQUEST_WORDS  #'maya' if word == 'mayan' else
 
     subject = subject_terms(query)
     if subject:

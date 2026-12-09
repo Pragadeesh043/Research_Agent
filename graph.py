@@ -9,8 +9,7 @@ from agents.reviewer_agent import create_reviewer_node
 from agents.polisher_agent import polisher_agent
 from agents.supervisor_agent import (
     supervisor_agent, route_supervisor, delegate_initial_tasks, route_initial_tasks,
-    delegate_revision_search, dispatch_research,
-)
+    delegate_revision_search, dispatch_research,)
 from agents.parallel_research import approve_research_plan, parallel_search, merge_research
 from langgraph.graph import StateGraph, START, END
 from state import ResearchState

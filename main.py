@@ -13,8 +13,8 @@ from utils.callbacks import TerminalCallbackHandler
 from agents.researcher_agent import TOOLS
 from tools.document_loader import load_documents, load_uploaded_documents
 from tools.research_db import (
-    active_thread, new_thread, migrate_legacy, record_turn, conversation_history, reset_context_boundary,
-)
+    active_thread, new_thread, record_turn, conversation_history, reset_context_boundary,
+)#migrate_legacy
 from tools.research_mcp import ResearchMCPError, discover_mcp_tools, open_saved_report, save_research_report
 from utils.workflow_runtime import approval_decision, log_stream_event, redact
 
