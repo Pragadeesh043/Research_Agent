@@ -43,7 +43,6 @@ from tools.evidence_selection import select_sources, terms
 from tools.document_loader import summary_requested
 from schemas.research_draft import ResearchDraft
 from prompts.research_writer_prompt import RESEARCH_WRITER_PROMPT
-from tools.protocol_scope import wants_mcp_overview, MCP_SCOPE
 from tools.research_coverage import report_objectives, objective_sources
 
 
@@ -61,7 +60,6 @@ def write_research_report(state: ResearchState, config: RunnableConfig, selected
     covered = []
     seen_findings = set()
     model = writing_model.with_structured_output(ResearchDraft)
-    prompt = RESEARCH_WRITER_PROMPT + ('\n' + MCP_SCOPE if wants_mcp_overview(query) else '')
     for objective in objectives:
         packet = (selected if len(objectives) == 1 else
                   objective_sources(objective, pool, state.get('parallel_results', []), common_terms))
@@ -77,7 +75,7 @@ def write_research_report(state: ResearchState, config: RunnableConfig, selected
             continue
         try:
             report = model.invoke([
-                SystemMessage(content=prompt),
+                SystemMessage(content=RESEARCH_WRITER_PROMPT),
                 HumanMessage(content=json.dumps({
                     'question': query, 'section_objective': objective, 'sources': records,
                     'revision_feedback': state.get('review_feedback', '')[:350],
@@ -169,8 +167,6 @@ def writer_agent(
     if expired:
         evidence_policy += (' Web approval expired. Give useful stable background. Do not guess at current '
                             'versions, dates, rankings, or recent changes. State what could not be checked.')
-    if wants_mcp_overview(state['query']):
-        evidence_policy += ' ' + MCP_SCOPE
     if has_documents and summary_requested(state['query']):
         evidence_policy += (
             ' The excerpts are ordered from beginning to end. Group related sections into each '

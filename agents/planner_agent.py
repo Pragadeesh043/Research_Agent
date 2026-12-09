@@ -8,7 +8,6 @@ from state import ResearchState
 from models.ollama_models import reasoning_model
 from prompts.planner_prompt import PLANNER_PROMPT
 from schemas.planner_schema import PlannerOutput
-from tools.protocol_scope import wants_mcp_overview, MCP_SCOPE
 from tools.research_coverage import report_objectives
 from agents.supervisor_agent import needs_current_evidence, is_brief_general_explanation, SOURCE_REQUEST
 
@@ -75,18 +74,11 @@ def planner_agent(
         if len(research_tasks) > 1 and all(' ' not in task for task in research_tasks):
             research_tasks = [f'{task} architecture concepts workflow official documentation'
                               for task in research_tasks]
-    if wants_mcp_overview(query) and not is_simple:
-        research_tasks = [
-            'Model Context Protocol specification overview architecture hosts clients servers',
-            'Model Context Protocol specification tools resources prompts server capabilities',
-            'Model Context Protocol specification connection lifecycle and security boundaries',
-        ]
     if not state.get('document_chunks'):
         research_tasks = [task for task in research_tasks
                           if not any(term in task.casefold() for term in ('attached document', 'uploaded document', 'provided document'))]
     return {
-        "plan": f"Original subject and constraints: {state['query']}\nExecution plan: "
-                + (MCP_SCOPE if wants_mcp_overview(query) else output.plan),
+        "plan": f"Original subject and constraints: {state['query']}\nExecution plan: {output.plan}",
         "is_simple": is_simple,
         "research_tasks": research_tasks if not state.get('document_chunks') and not is_simple else [],
     }

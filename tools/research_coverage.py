@@ -1,8 +1,6 @@
 """Keep broad and multi-topic research tied to explicit coverage objectives."""
 import re
-
 from tools.evidence_selection import terms
-
 
 def report_objectives(query: str, tasks: list[str]) -> list[str]:
     subjects = re.fullmatch(

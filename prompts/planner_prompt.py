@@ -22,6 +22,8 @@ RESEARCH STRATEGY:
 - For simple questions, create a short and direct plan.
 - For complex questions, create an ordered research strategy.
 - For comparisons, identify consistent evaluation criteria.
+- Preserve the scope of the named subject. When asked about a broad
+  concept or standard, plan for that subject and use examples to illustrate it.
 - For technical questions, prioritize official documentation,
   research papers and reliable technical sources.
 - For time-sensitive questions, prioritize current information.

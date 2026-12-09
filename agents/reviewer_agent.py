@@ -13,7 +13,6 @@ import re
 from agents.supervisor_agent import needs_current_evidence, has_relevant_source
 from tools.evidence_selection import select_sources
 from tools.document_loader import summary_requested
-from tools.protocol_scope import wants_mcp_overview, missing_mcp_scope, MCP_SCOPE
 
 MAX_NOTES_CHARS = 4500  # ~1,100-1,300 tokens to protect a 4k context window
 
@@ -79,17 +78,6 @@ def create_reviewer_node(llm):
             if has_documents else
             'Explain the requested topic directly. Correct substantive factual errors and qualify uncertain details.'
         )
-        if wants_mcp_overview(query) and missing_mcp_scope(draft):
-            return {
-                'is_approved': False,
-                'review_feedback': MCP_SCOPE,
-                'revision_count': revision_count + 1,
-                'revision_started': False,
-                'revision_needs_research': bool(uses_source_ids and not state.get('document_chunks')
-                                                and missing_mcp_scope(' '.join(
-                                                    source.get('snippet', '') for source in state['draft_sources']
-                                                ))),
-            }
         if (not state.get('is_simple') and not state.get('document_chunks')
                 and not uses_source_ids and not selected and not state.get('saved_reports') and not expired):
             return {
@@ -182,7 +170,9 @@ def create_reviewer_node(llm):
                 'extra detail, or external citations unless requested.'
             )
         messages = [
-            SystemMessage(content=system_prompt + (
+            SystemMessage(content=system_prompt +
+                          '\nReview the answer at the scope requested by the user. An example or '
+                          'implementation can illustrate a broader subject without replacing it.' + (
                 '\nWeb access was approved and retrieved source excerpts were used.'
                 if state.get('web_approval') is True and uses_source_ids else
                 '\nWeb access was declined for this turn.' if state.get('web_approval') is False else
