@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from models.ollama_models import reasoning_model
 
 from tools.document_loader import select_document_evidence
-from tools.research_mcp import ResearchMCPError, search_research_reports
+from tools.research_mcp import ResearchMCPError, report_tool_config, search_research_reports
 from utils.workflow_runtime import redact
 
 
@@ -51,7 +51,7 @@ def has_relevant_source(query: str, sources: list[dict]) -> bool:
     return False
 
 
-def delegate_initial_tasks(state: dict) -> dict:
+def delegate_initial_tasks(state: dict, config: RunnableConfig | None = None) -> dict:
     """Dispatch local retrieval before deciding whether the web is needed."""
     query = state['query']
     if state.get('documents_attached') or state.get('document_chunks'):
@@ -60,7 +60,8 @@ def delegate_initial_tasks(state: dict) -> dict:
         return {'document_notes': notes, 'delegation': 'Retrieve relevant passages from the uploaded documents'}
 
     try:
-        reports = search_research_reports.invoke({'query': query, 'limit': 3})
+        reports = search_research_reports.invoke(
+            {'query': query, 'limit': 3}, config=report_tool_config(state, config or {}))
     except ResearchMCPError as exc:
         print(f'[SUPERVISOR] {exc}', flush=True)
         return {'saved_reports': [], 'research_notes': '',

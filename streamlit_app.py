@@ -1,5 +1,6 @@
 """Streamlit chat interface for the local LangGraph research workflow."""
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 from threading import Lock
@@ -14,9 +15,10 @@ from agents.researcher_agent import TOOLS
 from main import make_payload, reset_context, save_last
 from utils.workflow_runtime import approval_decision, log_stream_event
 from tools.research_db import (
-    active_thread, conversation_history, new_thread, record_turn,
-)# migrate_legacy,
-from tools.document_loader import MAX_DOCUMENT_BYTES
+    active_thread, chat_documents, conversation_history, list_chats, new_thread,
+    pending_trace, record_turn, save_pending_trace, start_chat_turn,
+)
+from tools.document_loader import load_uploaded_documents
 from tools.research_mcp import open_saved_report
 from models.ollama_models import reasoning_model, writing_model
 
@@ -25,11 +27,12 @@ st.set_page_config(page_title='Research Agents', page_icon='🔎', layout='wide'
 
 
 def config(thread_id: str) -> dict:
-    return {'configurable': {'thread_id': thread_id}, 'recursion_limit': 60}
+    return {'configurable': {'thread_id': thread_id, 'report_thread_id': thread_id},
+            'recursion_limit': 60}
 
 
-def snapshot() -> object:
-    return graph.get_state(config(st.session_state.thread_id))
+def snapshot(thread_id: str):
+    return graph.get_state(config(thread_id))
 
 
 @st.cache_resource
@@ -62,32 +65,46 @@ def context_usage(values: dict) -> None:
         display('Peak call this turn', max(measured, key=lambda c: c['input'] + c['output']))
 
 
-def drive(payload, query: str, *, expected_interrupt=None) -> None:
-    lock = thread_locks()[st.session_state.thread_id]
+def drive(thread_id: str, query: str, *, interruption=None, decision=None) -> None:
+    if st.session_state.get('thread_id') != thread_id:
+        return
+    lock = thread_locks()[thread_id]
     if not lock.acquire(blocking=False):
         st.info('This conversation is already running.')
         return
     try:
-        current = snapshot()
-        if expected_interrupt is not None:
-            if not current.interrupts or current.interrupts[0].id != expected_interrupt:
+        current = snapshot(thread_id)
+        if interruption is not None:
+            if not current.interrupts or current.interrupts[0].id != interruption.id:
                 st.rerun()
+            query = current.values.get('query', '')
+            trace = pending_trace(thread_id, interruption.id)
+            trace.append(f"Tool decision: {decision['action'].capitalize()}")
+            payload = Command(resume=decision)
         elif current.interrupts:
             st.rerun()
-        # The lock keeps other UI sessions from resetting while the model call is active.
-        _drive(payload, query)
+        else:
+            parts = query.split(maxsplit=1)
+            if parts[0].lower() == '/report':
+                answer = open_saved_report(parts[1] if len(parts) > 1 else '')
+                record_turn(thread_id, query, answer, ['Read saved report through MCP'])
+                st.rerun()
+            documents = effective_documents(thread_id)
+            payload = make_payload(query, uploaded_documents=list(documents.items()),
+                                   thread_id=thread_id, scope_reports=True)
+            start_chat_turn(thread_id, query, documents)
+            drafts().pop(thread_id, None)
+            trace = []
+        _drive(thread_id, payload, query, trace)
     finally:
         lock.release()
 
 
-def _drive(payload, query: str) -> None:
+def _drive(thread_id: str, payload, query: str, trace: list[str]) -> None:
     """Advance until END or a human approval interrupt, showing node updates."""
-    if isinstance(payload, dict):
-        st.session_state.trace = []
-    trace = st.session_state.setdefault('trace', [])
     started = monotonic()
     with st.status('Agents working…', expanded=True) as status:
-        for mode, event in graph.stream(payload, config=config(st.session_state.thread_id),
+        for mode, event in graph.stream(payload, config=config(thread_id),
                                         stream_mode=['updates', 'checkpoints']):
             log_stream_event(mode, event, verbose=st.session_state.get('trace_handoffs', False))
             if mode != 'updates':
@@ -116,81 +133,32 @@ def _drive(payload, query: str) -> None:
                 trace.append(detail)
                 status.write(detail)
                 if node == 'planner' and isinstance(update, dict):
-                    status.write(f"Plan: {update.get('plan', '')[:500]}")
-        state = snapshot()
+                    plan = f"Plan: {update.get('plan', '')[:500]}"
+                    trace.append(plan)
+                    status.write(plan)
+        state = snapshot(thread_id)
         if state.interrupts:
+            save_pending_trace(thread_id, state.interrupts[0].id, trace)
             status.update(label='Waiting for tool approval', state='running', expanded=False)
         elif state.next:
             status.update(label='Workflow paused unexpectedly', state='error')
         else:
             answer = state.values.get('final_output', '')
-            record_turn(st.session_state.thread_id, query, answer, trace)
+            record_turn(thread_id, query, answer, trace)
             status.update(label='Answer ready', state='complete', expanded=False)
     st.rerun()
 
 
-# if 'thread_id' not in st.session_state:
-#     migrate_legacy()
-st.session_state.thread_id = active_thread()
-
-st.title('Research Agents')
-st.caption('Local Ollama · LangGraph · SQLite research memory')
-
-with st.sidebar:
-    st.subheader('Conversation')
-    st.checkbox('Detailed terminal handoff logs', key='trace_handoffs',
-                help='Print longer agent output previews in the terminal running Streamlit.')
-    st.caption(f"Planning and review: {reasoning_model.primary.model}")
-    st.caption(f"Writing: {writing_model.primary.model}" +
-               (f" · fallback: {writing_model.fallback.model}" if writing_model.fallback else ''))
-    st.code(st.session_state.thread_id, language=None)
-    if st.button('New conversation', use_container_width=True):
-        st.session_state.thread_id = new_thread()
-        st.session_state.trace = []
-        st.session_state.confirm_context_reset = False
-        st.rerun()
-    if st.button('Save last approved research', use_container_width=True):
-        st.info(save_last(st.session_state.thread_id))
-    uploaded = st.file_uploader('Document sources (.txt, .md)', type=['txt', 'md'],
-                                accept_multiple_files=True, help='Up to five files, 10 MB each.',
-                                key=f"uploads_{st.session_state.thread_id}_{st.session_state.get('upload_generation', 0)}")
-    lock = thread_locks()[st.session_state.thread_id]
-    if st.button('Reset context', disabled=lock.locked(), use_container_width=True):
-        st.session_state.confirm_context_reset = True
-    if st.session_state.get('confirm_context_reset'):
-        pending_reset = bool(snapshot().interrupts)
-        st.warning('Reset context and abandon the pending turn?' if pending_reset
-                   else 'Reset model context and keep visible chat history?')
-        confirm, cancel = st.columns(2)
-        if cancel.button('Cancel reset'):
-            st.session_state.confirm_context_reset = False
-            st.rerun()
-        if confirm.button('Confirm reset', disabled=lock.locked()) and lock.acquire(blocking=False):
-            try:
-                reset_context(st.session_state.thread_id)
-                st.session_state.trace = []
-                st.session_state.confirm_context_reset = False
-                st.session_state.upload_generation = st.session_state.get('upload_generation', 0) + 1
-            finally:
-                lock.release()
-            st.rerun()
-    context_usage(snapshot().values or {})
-    with st.expander('What the agents can access'):
-        st.write('Saved SQLite research through MCP, plus user-provided documents.')
-        st.write('Web searches pause for approval. Research is saved only when requested.')
-
-chat_tab, guide_tab = st.tabs(["Chat", "Workflow Guide"])
-
-
 @st.fragment(run_every=1)
-def approval_panel(interruption, query):
+def approval_panel(thread_id, interruption):
+    if st.session_state.get('thread_id') != thread_id:
+        return
     pending = interruption.value
     deadline = pending.get('deadline')
 
     def resume(decision):
         decision = approval_decision(pending, decision)
-        st.session_state.setdefault('trace', []).append(f"Tool decision: {decision['action'].capitalize()}")
-        drive(Command(resume=decision), query, expected_interrupt=interruption.id)
+        drive(thread_id, '', interruption=interruption, decision=decision)
 
     remaining = max(0, int((deadline or 0) - time() + 0.999))
     if not remaining:
@@ -198,7 +166,7 @@ def approval_panel(interruption, query):
         return
     st.warning(f"Tool approval required: {pending.get('name', 'tool')} · {remaining}s left")
     st.json(pending.get('args', {}))
-    with st.form(f'tool_approval_{interruption.id}'):
+    with st.form(f'tool_approval_{thread_id}_{interruption.id}'):
         action = st.radio('Decision', ['Approve', 'Edit', 'Reject'], horizontal=True)
         proposed = st.text_area('Tool arguments as JSON (for Edit)',
                                 value=json.dumps(pending.get('args', {}), indent=2))
@@ -229,38 +197,165 @@ def approval_panel(interruption, query):
     except Exception as exc:
         st.error(f'Workflow failed: {exc}')
 
-with guide_tab:
-    st.markdown(GUIDE)
 
-with chat_tab:
-    for turn in conversation_history(st.session_state.thread_id, 50):
-        with st.chat_message('user'):
-            st.markdown(turn['query'])
-        with st.chat_message('assistant'):
-            st.markdown(turn['answer'])
-            if turn.get('trace'):
-                with st.expander('Workflow activity'):
-                    for entry in turn['trace']:
-                        st.text(entry)
+def select_chat(thread_id: str) -> None:
+    st.session_state.thread_id = thread_id
+    st.query_params['chat'] = thread_id
+    st.session_state.pop('confirm_context_reset', None)
 
-    state = snapshot()
-    if state.interrupts:
-        approval_panel(state.interrupts[0], state.values.get('query', ''))
+
+def render_sidebar(thread_id: str, chats: list[dict], state) -> None:
+    with st.sidebar:
+        st.subheader('Chats')
+        if st.button('New Chat', use_container_width=True):
+            select_chat(new_thread(make_active=False))
+            st.rerun()
+        search = st.text_input('Search chats').strip().casefold()
+        results = [chat for chat in chats if search in chat['title'].casefold()]
+        chat_list = st.container(height=280, border=False) if len(results) > 6 else st.container()
+        with chat_list:
+            for chat in results:
+                title = chat['title']
+                label = re.sub(r'([\\`*_{}\[\]<>()!~$#:|])', r'\\\1',
+                               title if len(title) <= 55 else title[:54] + '…')
+                is_selected = chat['id'] == thread_id
+                if st.button(label, key=f"chat_{chat['id']}", help=title,
+                             type='primary' if is_selected else 'secondary', use_container_width=True):
+                    if not is_selected:
+                        select_chat(chat['id'])
+                        st.rerun()
+            if not results:
+                st.caption('No matching chats.')
+
+        with st.expander('Research controls'):
+            st.checkbox('Detailed terminal handoff logs', key='trace_handoffs')
+            st.caption(f"Planning and review: {reasoning_model.primary.model}")
+            st.caption(f"Writing: {writing_model.primary.model}" +
+                       (f" · fallback: {writing_model.fallback.model}" if writing_model.fallback else ''))
+            lock = thread_locks()[thread_id]
+            if st.button('Save last approved research', disabled=lock.locked(), key=f'save_{thread_id}'):
+                st.info(save_last(thread_id))
+            if st.button('Reset context', disabled=lock.locked(), key=f'reset_{thread_id}'):
+                st.session_state.confirm_context_reset = thread_id
+            if st.session_state.get('confirm_context_reset') == thread_id:
+                if state.interrupts:
+                    st.warning('Reset memory, clear documents, and abandon the pending turn?')
+                else:
+                    st.warning('Reset memory and clear documents while keeping the transcript?')
+                confirm, cancel = st.columns(2)
+                if cancel.button('Cancel', key=f'cancel_reset_{thread_id}'):
+                    st.session_state.pop('confirm_context_reset', None)
+                    st.rerun()
+                if confirm.button('Confirm reset', disabled=lock.locked(), key=f'confirm_reset_{thread_id}'):
+                    if lock.acquire(blocking=False):
+                        try:
+                            reset_context(thread_id)
+                            drafts().pop(thread_id, None)
+                            st.session_state.pop('confirm_context_reset', None)
+                        finally:
+                            lock.release()
+                        st.rerun()
+            context_usage(state.values or {})
+        with st.expander('Workflow Guide'):
+            st.markdown(GUIDE)
+
+
+def drafts() -> dict:
+    return st.session_state.setdefault('document_drafts', {})
+
+
+def document_draft(thread_id: str) -> dict:
+    return drafts().setdefault(thread_id, {'added': {}, 'removed': set(), 'error': None, 'generation': 0})
+
+
+def effective_documents(thread_id: str) -> dict[str, bytes]:
+    draft = document_draft(thread_id)
+    return {name: data for name, data in (chat_documents(thread_id) | draft['added']).items()
+            if name not in draft['removed']}
+
+
+def stage_documents(thread_id: str, widget_key: str) -> None:
+    draft = document_draft(thread_id)
+    files = {Path(file.name).name: file.getvalue() for file in st.session_state[widget_key] or []}
+    try:
+        load_uploaded_documents(list(files.items()))
+        if len(effective_documents(thread_id) | files) > 5:
+            raise ValueError('This chat can have at most five documents. Remove a file to add another.')
+    except ValueError as exc:
+        draft['error'] = str(exc)
     else:
-        query = st.chat_input('Ask a question about a topic or uploaded document')
+        draft['added'].update(files)
+        draft['removed'].difference_update(files)
+        draft['error'] = None
+    draft['generation'] += 1
+
+
+def remove_document(thread_id: str, name: str) -> None:
+    draft = document_draft(thread_id)
+    draft['added'].pop(name, None)
+    draft['removed'].add(name)
+    draft['error'] = None
+
+
+def render_documents(thread_id: str, *, locked: bool) -> None:
+    draft = document_draft(thread_id)
+    documents = chat_documents(thread_id) if locked else effective_documents(thread_id)
+    for name in documents:
+        filename, action = st.columns([5, 1])
+        staged = not locked and name in draft['added']
+        filename.text(f"{name} · {'Ready to attach' if staged else 'Attached'}")
+        if not locked:
+            action.button('Remove', key=f'remove_{thread_id}_{name}', help=f'Remove {name}',
+                          on_click=remove_document, args=(thread_id, name))
+    if locked:
+        return
+    if draft['removed']:
+        st.caption('File removals apply when you send your next prompt.')
+    widget_key = f"uploads_{thread_id}_{draft['generation']}"
+    st.file_uploader('Upload Document', type=['txt', 'md'], accept_multiple_files=True,
+                     help='Up to five TXT or Markdown documents, 10 MB each.', key=widget_key,
+                     on_change=stage_documents, args=(thread_id, widget_key))
+    if draft['error']:
+        st.error(draft['error'])
+
+
+chats = list_chats()
+chat_ids = {chat['id'] for chat in chats}
+thread_id = st.query_params.get('chat', st.session_state.get('thread_id'))
+if thread_id not in chat_ids:
+    thread_id = active_thread()
+    if thread_id not in chat_ids:
+        chats = list_chats()
+if st.session_state.get('thread_id') != thread_id or st.query_params.get('chat') != thread_id:
+    select_chat(thread_id)
+
+state = snapshot(thread_id)
+render_sidebar(thread_id, chats, state)
+title = next(chat['title'] for chat in chats if chat['id'] == thread_id)
+st.title('Research Agents')
+st.text(title if len(title) <= 100 else title[:99] + '…')
+
+for turn in conversation_history(thread_id, None):
+    with st.chat_message('user'):
+        st.markdown(turn['query'])
+    with st.chat_message('assistant'):
+        st.markdown(turn['answer'])
+        if turn.get('trace'):
+            with st.expander('Workflow activity'):
+                for entry in turn['trace']:
+                    st.text(entry)
+
+if state.interrupts:
+    with st.chat_message('user'):
+        st.markdown(state.values.get('query', ''))
+    approval_panel(thread_id, state.interrupts[0])
+
+with (st.bottom if hasattr(st, 'bottom') else st.container()):
+    render_documents(thread_id, locked=bool(state.interrupts))
+    if not state.interrupts:
+        query = st.chat_input('Ask a question about a topic or uploaded document', key=f'prompt_{thread_id}')
         if query and query.strip():
             try:
-                parts = query.split(maxsplit=1)
-                if parts[0].lower() == '/report':
-                    answer = open_saved_report(parts[1] if len(parts) > 1 else '')
-                    record_turn(st.session_state.thread_id, query, answer, ['Read saved report through MCP'])
-                    st.rerun()
-                if len(uploaded or []) > 5:
-                    raise ValueError('Upload at most five documents')
-                files = [(Path(file.name).name, file.getvalue()) for file in (uploaded or [])]
-                if any(len(content) > MAX_DOCUMENT_BYTES for _, content in files):
-                    raise ValueError('Each uploaded document must be 10 MB or smaller')
-                drive(make_payload(query, uploaded_documents=files,
-                                   thread_id=st.session_state.thread_id), query)
+                drive(thread_id, query.strip())
             except Exception as exc:
                 st.error(f'Workflow failed: {exc}')

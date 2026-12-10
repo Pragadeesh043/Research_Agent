@@ -58,7 +58,7 @@ def make_model(temperature: float, use_secondary: bool = False):
     primary_name = os.getenv('OLLAMA_MODEL', 'qwen3.5:4b')
     secondary_name = os.getenv('OLLAMA_SECONDARY_MODEL', '')
     timeout = float(os.getenv('OLLAMA_REQUEST_TIMEOUT', '120'))
-    options = dict(temperature=temperature, num_ctx=8192, num_predict=2048,reasoning=False,
+    options = dict(temperature=temperature, num_ctx=8192, num_predict=4096,reasoning=False,
                    client_kwargs={'timeout': timeout})
     primary = ChatOllama(model=primary_name, **options)
     if use_secondary and secondary_name and secondary_name != primary_name:

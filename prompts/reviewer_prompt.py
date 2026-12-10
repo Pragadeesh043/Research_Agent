@@ -116,7 +116,7 @@ Original User Query:
 Available Research Evidence:
 {research_notes}
 
-Actual Retrieved Source Records (only these URLs may be cited):
+Actual Retrieved Source Records:
 {source_records}
 
 Draft to Evaluate:

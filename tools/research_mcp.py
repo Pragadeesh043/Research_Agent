@@ -2,6 +2,7 @@
 import asyncio
 import json
 import sys
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -40,17 +41,31 @@ def discover_mcp_tools() -> list[str]:
     except ResearchMCPError:
         return []
 
+def report_tool_config(state: dict, config: RunnableConfig) -> RunnableConfig:
+    """Carry host-provided report scope through the tool call, outside its input schema."""
+    return {**config, 'configurable': {
+        **config.get('configurable', {}),
+        'report_thread_id': state.get('report_thread_id') or config.get('configurable', {}).get('report_thread_id'),
+    }}
+
+
 @tool
-def search_research_reports(query: str, limit: int = 3) -> str:
+def search_research_reports(query: str, config: RunnableConfig, limit: int = 3) -> str:
     """Search SQLite report excerpts via MCP. Returns IDs and dated findings."""
-    reports = _call('search_research_reports', {'query': query[:4000], 'limit': max(1, min(limit, 5))})
+    reports = _call('search_research_reports', {
+        'query': query[:4000], 'limit': max(1, min(limit, 5)),
+        'thread_id': config.get('configurable', {}).get('report_thread_id'),
+    })
     return json.dumps(reports, ensure_ascii=False)
 
 
 @tool
-def get_research_report(report_id: str) -> str:
+def get_research_report(report_id: str, config: RunnableConfig) -> str:
     """Read a saved report and its sources via MCP using an ID from report search."""
-    report = _call('get_research_report', {'report_id': report_id.strip()})
+    report = _call('get_research_report', {
+        'report_id': report_id.strip(),
+        'thread_id': config.get('configurable', {}).get('report_thread_id'),
+    })
     if report is None:
         return 'No saved research report has that ID.'
     return json.dumps(report, ensure_ascii=False)

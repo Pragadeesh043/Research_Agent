@@ -24,13 +24,21 @@ def load_documents(paths: list[str]) -> list[dict[str, str | int]]:
 
 
 def load_uploaded_documents(files: list[tuple[str, bytes]]) -> list[dict[str, str | int]]:
-    """Accept in-memory uploads from a future Streamlit file uploader."""
+    """Accept up to five UTF-8 text or Markdown uploads."""
+    if len(files) > 5:
+        raise ValueError('Upload at most five documents.')
     sections = []
-    for name, data in files[:5]:
+    for name, data in files:
         safe_name = Path(name).name
         if Path(safe_name).suffix.lower() not in SUPPORTED or len(data) > MAX_DOCUMENT_BYTES:
             raise ValueError(f'Unsupported or oversized document: {safe_name}')
-        sections.extend(_chunk_text(safe_name, data.decode('utf-8-sig')))
+        try:
+            content = data.decode('utf-8-sig')
+        except UnicodeDecodeError as exc:
+            raise ValueError(f'{safe_name} must be UTF-8 text.') from exc
+        if not content.strip():
+            raise ValueError(f'{safe_name} is empty.')
+        sections.extend(_chunk_text(safe_name, content))
     return sections
 
 
@@ -44,7 +52,7 @@ def select_document_evidence(query: str, chunks: list[dict], limit: int = MAX_SE
     """Pick relevant excerpts from anywhere in the uploaded documents."""
     terms = set(re.findall(r'[a-z0-9]{3,}', query.casefold()))
     terms -= {'the', 'and', 'what', 'with', 'from', 'this', 'that', 'about', 'please',
-              'using', 'attached', 'handbook', 'document', 'only', 'explain', 'fastapi',
+              'using', 'attached', 'handbook', 'document', 'only', 'explain',
               'for', 'are', 'was', 'were', 'does', 'which', 'would', 'tell', 'give'}
     if summary_requested(query):
         sections = []

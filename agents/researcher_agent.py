@@ -13,7 +13,7 @@ from langgraph.types import interrupt
 from utils.workflow_runtime import approval_decision, redact
 from models.ollama_models import reasoning_model
 from tools.search_tool import tavily_search
-from tools.research_mcp import READ_TOOLS, get_research_report, search_research_reports
+from tools.research_mcp import READ_TOOLS, get_research_report, report_tool_config, search_research_reports
 
 from prompts.researcher_prompt import RESEARCHER_PROMPT
 from state import ResearchState
@@ -272,6 +272,7 @@ def execute_tools(
     sources = list(state.get('research_sources', []))
     saved_reports = list(state.get('saved_reports', []))
     web_search_failed = state.get('web_search_failed', False)
+    scoped_config = report_tool_config(state, config)
 
     for call in state.get("approved_calls", []):
 
@@ -300,7 +301,7 @@ def execute_tools(
 
                 output = TOOLS[tool_name].invoke(
                     call["args"],
-                    config=config,
+                    config=scoped_config if tool_name in READ_TOOLS else config,
                 )
 
                 if tool_name == 'tavily_search' and isinstance(output, list):

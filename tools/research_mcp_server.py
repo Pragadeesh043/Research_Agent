@@ -15,14 +15,16 @@ def create_server(allow_save: bool = False):
 
     @server.tool()
     def search_research_reports(query: Annotated[str, Field(min_length=1, max_length=4000)],
-                                limit: Annotated[int, Field(ge=1, le=5)] = 3) -> str:
+                                limit: Annotated[int, Field(ge=1, le=5)] = 3,
+                                thread_id: str | None = None) -> str:
         """Search explicitly saved reports by topic and return excerpts and report IDs."""
-        return json.dumps(research_db.search_reports(query, limit), ensure_ascii=False)
+        return json.dumps(research_db.search_reports(query, limit, thread_id=thread_id), ensure_ascii=False)
 
     @server.tool()
-    def get_research_report(report_id: Annotated[str, Field(min_length=1, max_length=100)]) -> str:
+    def get_research_report(report_id: Annotated[str, Field(min_length=1, max_length=100)],
+                            thread_id: str | None = None) -> str:
         """Retrieve a full saved report, including its source metadata, by ID."""
-        return json.dumps(research_db.get_report(report_id), ensure_ascii=False)
+        return json.dumps(research_db.get_report(report_id, thread_id=thread_id), ensure_ascii=False)
 
     if allow_save:
         @server.tool()

@@ -29,6 +29,7 @@ class ResearchState(TypedDict, total=False):
     approved_research_tasks: list[str]
     parallel_results: Annotated[list[dict], operator.add]
     chat_history: list[dict]
+    report_thread_id: str | None
     saved_reports: list[dict]
     draft_sources: list[dict]
     coverage_gaps: list[str]

@@ -133,10 +133,11 @@ def run(query, documents=None, uploaded_documents=None, thread_id=None, trace_ha
     return answer
 
 
-def make_payload(query, documents=None, uploaded_documents=None, thread_id=None):
+def make_payload(query, documents=None, uploaded_documents=None, thread_id=None, *, scope_reports=False):
     thread_id = thread_id or active_thread()
     chunks = load_documents(documents or []) + load_uploaded_documents(uploaded_documents or [])
     payload = {'query': query, 'document_chunks': chunks,
+               'report_thread_id': thread_id if scope_reports else None,
                'documents_attached': bool(documents or uploaded_documents),
                'document_notes': '',
                'plan': '', 'is_simple': False, 'research_notes': '', 'draft': '',

@@ -1,62 +1,142 @@
-# Local LangGraph research workflow
+# Local research assistant
 
-Run the terminal workflow with the installed Ollama model and a Tavily API key:
+This project is a research chatbot built to explore how agents collaborate with LangGraph. It uses a local Ollama model to plan and write answers, works with uploaded documents and saved research, and asks for permission before the first live web search in a turn. Streamlit shows workflow activity, review decisions, and measured model context usage.
+
+## Tech stack
+
+| Technology | Role |
+| --- | --- |
+| Python | Implements graph nodes, routing, validation, and storage. |
+| LangGraph | Runs the stateful workflow, parallel searches, review loops, and resumable approvals. |
+| LangChain and `ChatOllama` | Connect the agents to Ollama, expose tools to the model, and parse structured responses. |
+| Ollama | Runs planning, research, writing, and review model calls locally. |
+| Pydantic | Defines structured model outputs and validates tool arguments. |
+| Tavily | Retrieves web search results and excerpts for approved research. |
+| Streamlit | Provides chat, document upload, approval controls, and workflow activity. |
+| SQLite and FTS5 | Store conversations, graph checkpoints, uploaded documents, and searchable reports. |
+| Model Context Protocol (MCP) | Exposes saved-report operations through a local Python server over standard input and output. |
+
+## Run the app
+
+Start Ollama and make sure the model you select is installed. From the project directory, run:
 
 ```powershell
-$env:OLLAMA_MODEL = 'llama3.2:latest'
-$env:TAVILY_API_KEY = 'your-key'
-py main.py "Explain the latest Gemma release"
+python -m pip install -r requirements.txt
+$env:OLLAMA_MODEL = 'qwen3.5:4b'
+# Set TAVILY_API_KEY in your environment if you want to use live search.
+python -m streamlit run streamlit_app.py
 ```
 
-Optional local fallback and per-request timeout:
+- Choose **New Chat** or reopen a chat from the sidebar. A chat link identifies its workspace, including its transcript, attachments, and pending approval.
+- Use **Upload Document** beside the composer to stage up to five UTF-8 Markdown or text files, each up to 10 MB. Sending the next prompt commits additions and removals for that chat.
+- Use the **Workflow Guide** in the sidebar to review the project concepts. The context panel reports Ollama's measured input and output tokens for the latest and largest measured calls in the turn.
+- Use **Reset context** to clear attachments and exclude earlier turns from future prompts. The visible transcript and saved reports remain available.
+- Use **Save last approved research** to add a report to the archive. Enter `/report <id>` to open a saved report by ID. Automatic report recall is scoped to the current chat.
 
-```powershell
-$env:OLLAMA_SECONDARY_MODEL = 'another-installed-model'
-$env:OLLAMA_REQUEST_TIMEOUT = '120'
+`OLLAMA_REQUEST_TIMEOUT` controls the per-request timeout. The model wrapper supports a secondary writing model, but the current wiring creates the writer with `use_secondary=False`.
+
+The terminal entry point defines `/save`, `/report <id>`, `/history`, `/new`, and `/exit`, plus `--document` and `--trace-handoffs`. Its current startup block calls `migrate_legacy()` while the import and implementation are commented out, so use the Streamlit entry point to run the application as it stands.
+
+## How it works
+
+Each question starts with a fresh set of working fields in `ResearchState`, such as the question, plan, evidence, permissions, draft, and review feedback. Nodes return updates to those fields. LangGraph merges the updates and applies the next routing rule. Parallel results append to the state, so each search worker can contribute its own findings.
+
+| Step | What happens |
+| --- | --- |
+| Planner | Classifies the question and proposes search tasks when needed. Python also checks for explicit research requests and freshness signals. |
+| Supervisor dispatch | Retrieves passages from attached documents or looks up saved reports in the current chat. It routes to direct writing, research, or approval for the proposed web queries. |
+| Parallel research | Following approval, LangGraph sends one query per worker and merges their results, removing duplicate URLs. |
+| Researcher | Uses the evidence to produce notes or propose another tool call. The graph checks permission, executes allowed calls, and returns results or errors to the researcher. |
+| Supervisor follow-up | Uses the question, plan, reviewer feedback, and compact handoff history to target a missing topic. Python checks for duplicate queries and limits the turn to two tracked follow-up attempts. |
+| Writer | Chooses a strategy based on available evidence. For web research, it drafts findings per objective and associates them with supplied source IDs. |
+| Reviewer | Checks the draft against the evidence mode. It can approve a useful answer, ask for a rewrite, or identify a gap that needs more research. |
+| Polisher | Resolves citation IDs to links and formats the final response in Python. If review reaches its limit without approval, it can return an evidence limitation and relevant excerpts. |
+
+```mermaid
+flowchart TD
+    A["Question and optional documents"] --> P["Planner"]
+    P --> D["Supervisor dispatch"]
+    D -->|"Direct answer or document excerpts"| W["Writer"]
+    D -->|"Planned web searches"| H["Web approval"]
+    D -->|"Research without a batch"| R["Researcher"]
+    D -->|"No relevant document passage"| N["Evidence limitation"]
+    H -->|"Approved"| S["Parallel search workers"]
+    S --> M["Merge source records"]
+    M --> R
+    H -->|"Expired, or declined with saved evidence"| W
+    H -->|"Declined without saved evidence"| N
+    R --> K["Supervisor checks tool proposals and evidence"]
+    K -->|"Tool proposed"| T["Check permission and execute"]
+    T -->|"Initial research"| R
+    T -->|"Revision search or expiry"| W
+    K -->|"Ready to draft"| W
+    K -->|"Evidence unavailable"| N
+    W --> V["Reviewer"]
+    V -->|"Rewrite"| W
+    V -->|"Evidence gap and budget available"| F["Supervisor follow-up"]
+    F -->|"Search proposed"| T
+    F -->|"No new search"| W
+    V -->|"Approved or review limit reached"| O["Polisher"]
+    N --> E["Final output"]
+    O --> E
 ```
 
-Attach up to five local UTF-8 Markdown or text files (10 MB maximum per file):
+A web approval has a **30-second deadline**. The graph checkpoints the pending decision and rechecks its deadline on resume. An expired request can proceed with available local evidence and stable background, with any unverified current details stated explicitly. Local report reads use their own permission path. Web permission granted for the turn can carry forward to further searches in that turn.
 
-```powershell
-py main.py "Summarize this document" --document .\notes.md
+## Database and MCP
+
+`research.sqlite3` holds three kinds of data: **graph execution state**, **the chat workspace**, and **the research archive**. The app and checkpointer access SQLite directly for conversation and execution state. Report operations go through the local MCP server. The researcher receives read tools, and the host enables the save tool for an explicit save request.
+
+```mermaid
+flowchart LR
+    UI["Streamlit chat"] --> G["Compiled LangGraph workflow"]
+    G --> C["SqliteSaver"]
+    C --> CT["checkpoints and writes"]
+    UI --> CW["Chat workspace tables"]
+    G --> MCP["MCP report search and retrieval"]
+    UI -->|"Explicit save or report lookup"| MCP
+    MCP --> R["reports"]
+    R -->|"Insert and delete triggers"| F["reports_fts"]
+    F -->|"Ranked matches"| MCP
 ```
 
-The document loader chunks the complete file and selects excerpts relevant to the query from anywhere in it. The same backend accepts uploaded file bytes through `run(query, uploaded_documents=[(filename, bytes)])` and the Streamlit UI.
+### Chat workspace and reports
 
-The primary model handles planning, research, and review. Set `OLLAMA_SECONDARY_MODEL` to use a separate writing model. If its request fails or times out, writing falls back to the primary model. Final formatting resolves reviewed source references without a model call.
+| Table | What one row represents and how it is used |
+| --- | --- |
+| `sessions` | A conversation identified by its thread ID, with creation time and an active flag. |
+| `chat_activity` | The first prompt and start time for a chat. The sidebar can use the prompt as a title even before an answer is finished. |
+| `chat_documents` | One attached file per chat and filename. Stores the file bytes so reopening the chat restores committed attachments. |
+| `turns` | One completed question and answer, with its thread ID and timestamp. Used for visible history and recent model history. |
+| `turn_traces` | The workflow event list for a completed turn, linked by turn ID. |
+| `pending_traces` | The activity list for an interrupted turn, associated with its thread and interrupt ID. It lets the UI continue the trace after resuming the approval. |
+| `context_boundaries` | The last turn ID before a context reset. Future model history starts after that ID. |
+| `reports` | One explicitly saved answer with a report ID, originating thread, topic, report text, source metadata, and timestamp. |
+| `reports_fts` | A virtual full-text search index over report topics and text. SQLite uses it to find and rank matching reports. The report text itself lives in `reports`. |
 
-With documents attached, the graph answers from uploaded evidence. Targeted questions use ranked excerpts. Full-document summaries sample across chapters, and missing passages produce a clear limitation.
+### LangGraph and SQLite internals
 
-The graph displays its agent transitions. Database and read-only MCP reads do not require approval; the first web search pauses for approval, editing, or rejection. Uploaded documents are treated as user-provided sources; the workflow can research them without a web search. Research is saved only when you request it.
+| Table | Purpose |
+| --- | --- |
+| `checkpoints` | LangGraph snapshots for a thread. They store the state used to resume execution, including pending approvals. |
+| `writes` | Intermediate writes recorded by the LangGraph checkpointer for graph tasks. Several writes can belong to a single turn. |
+| `reports_fts_config` | Internal configuration for the FTS5 virtual table. |
+| `reports_fts_data` | FTS5 index data and segment storage. |
+| `reports_fts_docsize` | Token counts per indexed row, used by FTS5. |
+| `reports_fts_idx` | An internal lookup index for FTS5 segments. |
+| `sqlite_sequence` | SQLite's record of the latest automatic ID for tables using `AUTOINCREMENT`, such as `turns`. |
 
-For a multi-part web question, the planner can propose two or three focused searches. The terminal shows them together for one approval. Approved searches run as parallel LangGraph branches, then their source records are merged before the ReAct researcher evaluates gaps. Editing the batch accepts JSON such as `{"queries": ["official release notes", "official model card"]}`. Rejecting it leaves web access disabled for that request.
+SQLite may display `research.sqlite3-wal` and `research.sqlite3-shm` beside the database while the app runs. They support write-ahead logging and are files rather than tables.
 
-Before writing, the workflow selects a bounded set of source records across the plan's topics. Local research retrieval requires topic overlap, and repeated researcher summaries are capped so a large parallel result does not overflow the secondary model's prompt.
+## Where to read the code
 
-## Persistent sessions, database, and MCP
+| Path | Start here for |
+| --- | --- |
+| [graph.py](graph.py), [state.py](state.py) | Node wiring, conditional routing, and shared state. |
+| [agents/](agents/) | Planning, delegation, parallel research, tool execution, writing, review, and formatting. |
+| [tools/](tools/) | Document retrieval, evidence selection, Tavily, SQLite, and the MCP server and client. |
+| [models/](models/), [prompts/](prompts/), [schemas/](schemas/) | Model configuration, instructions, and structured outputs. |
+| [streamlit_app.py](streamlit_app.py), [main.py](main.py) | Frontend entry points and shared turn functions. |
+| [utils/workflow_runtime.py](utils/workflow_runtime.py) | Approval deadlines, handoff previews, and stream logging. |
 
-The terminal now stays open after each answer. Use `/save` to save the most recent completed report to `research.sqlite3`, `/history` to inspect turns, `/new` for a new conversation, and `/exit` to quit. The active conversation ID and pending graph approvals survive process restarts through SQLite checkpoints. An ordinary answer is not saved as a research report. Existing `research_notes.jsonl` entries are imported once and the original file is retained as a backup.
-
-The app starts a local Python MCP server over stdio to search and read SQLite reports. Explicit saves use a separate server session with the write tool enabled. The researcher has access to search and read only. Enter `/report <id>` in the terminal or Streamlit chat to read a saved report by its ID. Existing SQLite reports remain available, and saves create no Markdown exports. LangGraph checkpoints and chat history still use SQLite directly.
-
-## Streamlit chat
-
-Web approval expires after 30 seconds. On expiry, the workflow attempts an
-offline answer and explains when it cannot verify current details. A pending
-approval is checked again when the app reopens. In Streamlit, **Reset context**
-keeps visible chat history and saved reports but excludes earlier turns from
-future model prompts. The context panel shows Ollama's measured input and
-output tokens for the latest and largest measured model calls in the current turn.
-
-In the terminal, use `python main.py --trace-handoffs` for longer, redacted
-handoff previews. Research revisions can request up to two distinct, targeted
-follow-up searches per turn through the supervisor.
-
-Install `requirements.txt`, then run `streamlit run streamlit_app.py`. The chat shows completed graph nodes, review verdicts, conversation history, a rough context estimate, document upload, and tool approval controls. Pending approvals resume from SQLite.
-
-## Workflow evaluation
-
-Run `python -m unittest -v test_workflow_routing` for deterministic routing and approval checks. It uses no live model or web searches.
-
-With Ollama running, use `python -u workflow_audit.py postgres` for the exact PostgreSQL/SQLite regression, or omit case names to run the full suite. The live suite authorizes public searches for the FFmpeg and edited Python cases, prints graph events, timing, review feedback and answers, and uses temporary research storage. It exits nonzero if a route or completion check fails. Inspect the answers for factual quality separately from reviewer approval.
-
+Run `python -m unittest -v test_chat_workspace` to check chat isolation, attachments, approval resumption, and saved reports with temporary storage.

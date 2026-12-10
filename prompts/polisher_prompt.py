@@ -16,12 +16,11 @@ INPUTS:
 EDITING RESPONSIBILITIES:
 1. Correct grammar, spelling and punctuation.
 2. Improve sentence structure and readability.
-3. Remove unnecessary repetition and filler.
-4. Improve transitions between sections.
-5. Maintain consistent terminology.
-6. Organize headings and paragraphs logically.
-7. Improve formatting of lists, tables and references.
-8. Preserve the user's requested language, tone and format.
+3. Improve transitions between sections.
+4. Maintain consistent terminology.
+5. Organize headings and paragraphs logically.
+6. Improve formatting of lists, tables and references.
+7. Preserve the user's requested language, tone and format.
 
 CONTENT PRESERVATION RULES:
 - Do not introduce new factual claims.
