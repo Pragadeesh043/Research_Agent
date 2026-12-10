@@ -139,4 +139,3 @@ SQLite may display `research.sqlite3-wal` and `research.sqlite3-shm` beside the 
 | [streamlit_app.py](streamlit_app.py), [main.py](main.py) | Frontend entry points and shared turn functions. |
 | [utils/workflow_runtime.py](utils/workflow_runtime.py) | Approval deadlines, handoff previews, and stream logging. |
 
-Run `python -m unittest -v test_chat_workspace` to check chat isolation, attachments, approval resumption, and saved reports with temporary storage.
