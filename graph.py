@@ -1,4 +1,4 @@
-from models.ollama_models import reasoning_model
+from models.ollama_models import reviewer_model
 from agents.planner_agent import planner_agent
 from agents.researcher_agent import researcher_agent, approval_node, execute_tools, route_research
 import sqlite3
@@ -36,7 +36,7 @@ def traced(name, fn):
 
 
 MAX_REVISIONS = 6
-reviewer_node = create_reviewer_node(reasoning_model)
+reviewer_node = create_reviewer_node(reviewer_model)
 
 
 def route_after_review(state: ResearchState) -> str:

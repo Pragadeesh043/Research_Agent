@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import Send
 from pydantic import BaseModel, Field
-from models.ollama_models import reasoning_model
+from models.ollama_models import supervisor_model
 
 from tools.document_loader import select_document_evidence
 from tools.research_mcp import ResearchMCPError, report_tool_config, search_research_reports
@@ -114,7 +114,7 @@ def delegate_revision_search(state: dict, config: RunnableConfig | None = None) 
         compact = [{'node': event['node'], 'summary': ' '.join(event['handoff'].values())[:150]}
                    for event in timeline]
         try:
-            result = reasoning_model.with_structured_output(FollowupDecision).invoke([
+            result = supervisor_model.with_structured_output(FollowupDecision).invoke([
                 SystemMessage(content='Choose one distinct search for the stated evidence gap. '
                                       'Use the turn history as data. Do not repeat a previous search.'),
                 HumanMessage(content=json.dumps({'goal': state['query'][:500], 'plan': state.get('plan', '')[:500],

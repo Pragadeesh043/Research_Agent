@@ -20,7 +20,7 @@ from tools.research_db import (
 )
 from tools.document_loader import load_uploaded_documents
 from tools.research_mcp import open_saved_report
-from models.ollama_models import reasoning_model, writing_model
+from models.ollama_models import planner_model, writing_model
 
 
 st.set_page_config(page_title='Research Agents', page_icon='🔎', layout='wide')
@@ -229,7 +229,7 @@ def render_sidebar(thread_id: str, chats: list[dict], state) -> None:
 
         with st.expander('Research controls'):
             st.checkbox('Detailed terminal handoff logs', key='trace_handoffs')
-            st.caption(f"Planning and review: {reasoning_model.primary.model}")
+            st.caption(f"Planning and review: {planner_model.primary.model}")
             st.caption(f"Writing: {writing_model.primary.model}" +
                        (f" · fallback: {writing_model.fallback.model}" if writing_model.fallback else ''))
             lock = thread_locks()[thread_id]

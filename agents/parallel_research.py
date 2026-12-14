@@ -1,11 +1,12 @@
 """Parallel web research with one approval before fan-out."""
 from langgraph.types import interrupt
 from tools.search_tool import search_web
+from tools.research_coverage import MAX_RESEARCH_OBJECTIVES
 from utils.workflow_runtime import approval_decision, redact
 
 
 def approve_research_plan(state: dict) -> dict:
-    tasks = state.get('research_tasks', [])[:3]
+    tasks = state.get('research_tasks', [])[:MAX_RESEARCH_OBJECTIVES]
     if not tasks:
         return {'approved_research_tasks': []}
     if state.get('web_approval') is False:
@@ -19,7 +20,7 @@ def approve_research_plan(state: dict) -> dict:
         return {'approved_research_tasks': [], 'web_approval': False, 'approval_status': action}
     if action == 'edit':
         edited = decision.get('args', {}).get('queries', [])
-        tasks = [query.strip() for query in edited[:3] if isinstance(query, str) and query.strip()] if isinstance(edited, list) else []
+        tasks = [query.strip() for query in edited[:MAX_RESEARCH_OBJECTIVES] if isinstance(query, str) and query.strip()] if isinstance(edited, list) else []
     if action not in ('approve', 'edit') or not tasks:
         return {'approved_research_tasks': [], 'web_approval': False}
     return {'approved_research_tasks': tasks, 'web_approval': True, 'approval_status': action}

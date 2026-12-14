@@ -54,11 +54,11 @@ class LocalModelFallback:
                                   structured=self.structured, primary_info=self.primary_info, fallback_info=self.fallback_info)
 
 
-def make_model(temperature: float, use_secondary: bool = False):
+def make_model(temperature: float, *, output_limit: int, use_secondary: bool = False):
     primary_name = os.getenv('OLLAMA_MODEL', 'qwen3.5:4b')
     secondary_name = os.getenv('OLLAMA_SECONDARY_MODEL', '')
     timeout = float(os.getenv('OLLAMA_REQUEST_TIMEOUT', '120'))
-    options = dict(temperature=temperature, num_ctx=8192, num_predict=4096,reasoning=False,
+    options = dict(temperature=temperature, num_ctx=8192, num_predict=output_limit, reasoning=False,
                    client_kwargs={'timeout': timeout})
     primary = ChatOllama(model=primary_name, **options)
     if use_secondary and secondary_name and secondary_name != primary_name:
@@ -67,5 +67,8 @@ def make_model(temperature: float, use_secondary: bool = False):
     return LocalModelFallback(primary)
 
 
-reasoning_model = make_model(0)
-writing_model = make_model(0.4, use_secondary=False)
+planner_model = make_model(0, output_limit=512)
+researcher_model = make_model(0, output_limit=1536)
+supervisor_model = make_model(0, output_limit=512)
+reviewer_model = make_model(0, output_limit=256)
+writing_model = make_model(0.4, output_limit=2048)

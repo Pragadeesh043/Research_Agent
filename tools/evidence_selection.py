@@ -36,7 +36,7 @@ def select_sources(query: str, sources: list[dict], tasks: list[str] | None = No
         unique = substantive
     selected = []
     selected_urls = set()
-    objectives = (tasks or [])[:3] or [query]
+    objectives = tasks or [query]
     for objective in objectives:
         objective_terms = terms(objective) | terms(query)
         ranked = sorted(unique, key=lambda source: -len(

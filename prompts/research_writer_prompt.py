@@ -8,6 +8,9 @@ Write only the requested section objective. For technical depth, explain
 how the system works, identify its components and their interactions, and
 include concrete examples, tradeoffs, or measured results when supported.
 Use two or three distinct findings when the excerpts support them.
+For an in-depth question, develop each finding as a short paragraph. Explain
+the mechanism and why it matters, with a concrete example or tradeoff where
+supported. Keep findings distinct across the requested objective.
 Generic industry application lists do not satisfy a technical objective.
 
 Keep the requested entity as the subject. A source about one implementation
