@@ -95,6 +95,21 @@ def chat_documents(thread_id: str) -> dict[str, bytes]:
     return {row['name']: row['content'] for row in rows}
 
 
+def chat_exists(thread_id: str) -> bool:
+    with closing(connect()) as db:
+        return db.execute('SELECT 1 FROM sessions WHERE id = ? UNION ALL '
+                          'SELECT 1 FROM turns WHERE thread_id = ? LIMIT 1',
+                          (thread_id, thread_id)).fetchone() is not None
+
+
+def update_chat_document(thread_id: str, name: str, content: bytes | None) -> None:
+    with closing(connect()) as db, db:
+        if content is None:
+            db.execute('DELETE FROM chat_documents WHERE thread_id = ? AND name = ?', (thread_id, name))
+        else:
+            db.execute('INSERT OR REPLACE INTO chat_documents VALUES (?, ?, ?)', (thread_id, name, content))
+
+
 def start_chat_turn(thread_id: str, query: str, documents: dict[str, bytes]) -> None:
     with closing(connect()) as db, db:
         db.execute('''INSERT INTO chat_activity VALUES (?, COALESCE(
@@ -155,30 +170,6 @@ def conversation_history(thread_id: str, limit: int | None = 10, *, for_model: b
         result.append(turn)
     return result
 
-
-# def migrate_legacy() -> int:
-#     """Import the old ledger once, preserving it unchanged as a backup."""
-#     if not LEGACY_PATH.exists():
-#         return 0
-#     imported = 0
-#     with connect() as db, LEGACY_PATH.open(encoding='utf-8') as file:
-#         for number, line in enumerate(file, 1):
-#             try:
-#                 item = json.loads(line)
-#                 if not isinstance(item, dict):
-#                     continue
-#             except ValueError:
-#                 continue
-#             cursor = db.execute('''INSERT OR IGNORE INTO reports
-#                 (id, thread_id, topic, report, sources_json, created_at, legacy_key)
-#                 VALUES (?, ?, ?, ?, ?, ?, ?)''',
-#                 (str(uuid4()), 'legacy', str(item.get('topic', '')),
-#                  str(item.get('finding', '')), json.dumps(item.get('sources') or
-#                  [{'url': url} for url in item.get('source_urls', [])]),
-#                  str(item.get('timestamp') or datetime.now(timezone.utc).isoformat()),
-#                  f'jsonl:{number}'))
-#             imported += cursor.rowcount
-#     return imported
 
 def save_report(thread_id: str, topic: str, report: str, sources: list[dict]) -> str:
     if not thread_id or not topic.strip() or not report.strip():

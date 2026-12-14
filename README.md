@@ -13,19 +13,28 @@ This project is a research chatbot built to explore how agents collaborate with 
 | Pydantic | Defines structured model outputs and validates tool arguments. |
 | Tavily | Retrieves web search results and excerpts for approved research. |
 | Streamlit | Provides chat, document upload, approval controls, and workflow activity. |
+| FastAPI and HTTPX | FastAPI validates and executes requests. Streamlit uses HTTPX to call it. |
 | SQLite and FTS5 | Store conversations, graph checkpoints, uploaded documents, and searchable reports. |
 | Model Context Protocol (MCP) | Exposes saved-report operations through a local Python server over standard input and output. |
 
 ## Run the app
 
-Start Ollama and make sure the model you select is installed. From the project directory, run:
+Start Ollama and make sure the model you select is installed. From the project directory, start FastAPI in the first terminal:
 
 ```powershell
 python -m pip install -r requirements.txt
 $env:OLLAMA_MODEL = 'qwen3.5:4b'
 # Set TAVILY_API_KEY in your environment if you want to use live search.
+python -m uvicorn api:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+In a second terminal with the virtual environment active, start Streamlit:
+
+```powershell
 python -m streamlit run streamlit_app.py
 ```
+
+Streamlit sends chat, document, approval, and report requests over HTTP. Set `RESEARCH_API_URL` in the Streamlit process if FastAPI uses a different address. It defaults to `http://127.0.0.1:8000`. Set `RESEARCH_API_TIMEOUT` to change the 900-second request timeout.
 
 - Choose **New Chat** or reopen a chat from the sidebar. A chat link identifies its workspace, including its transcript, attachments, and pending approval.
 - Use **Upload Document** beside the composer to stage up to five UTF-8 Markdown or text files, each up to 10 MB. Sending the next prompt commits additions and removals for that chat.
@@ -35,7 +44,44 @@ python -m streamlit run streamlit_app.py
 
 `OLLAMA_REQUEST_TIMEOUT` controls the per-request timeout. The model wrapper supports a secondary writing model, but the current wiring creates the writer with `use_secondary=False`.
 
-The terminal entry point defines `/save`, `/report <id>`, `/history`, `/new`, and `/exit`, plus `--document` and `--trace-handoffs`. Its current startup block calls `migrate_legacy()` while the import and implementation are commented out, so use the Streamlit entry point to run the application as it stands.
+The terminal entry point defines `/save`, `/report <id>`, `/history`, `/new`, and `/exit`, plus `--document` and `--trace-handoffs`.
+
+## FastAPI
+
+Start Ollama, activate the project virtual environment, install `requirements.txt`, and run one API worker on loopback:
+
+```powershell
+python -m uvicorn api:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+Open [Swagger UI](http://127.0.0.1:8000/docs) for the request and response schemas. The FastAPI worker owns graph execution and SQLite access for Streamlit and other HTTP clients. Use one workflow process per SQLite database. This API is intended for local use and has no authentication.
+
+The following PowerShell example creates a chat, asks a question, approves research if requested, and saves the completed answer if it passed review. Make the approval request within the deadline returned by the API.
+
+```powershell
+$api = 'http://127.0.0.1:8000/v1/chats'
+$chat = Invoke-RestMethod -Method Post -Uri $api
+$uri = "$api/$($chat.chat_id)"
+$turn = Invoke-RestMethod -Method Post -Uri "$uri/turns" -ContentType 'application/json' `
+    -Body (@{query = 'Research the latest Python release'} | ConvertTo-Json)
+while ($turn.status -eq 'approval_required') {
+    $id = $turn.approval.interrupt_id
+    $turn = Invoke-RestMethod -Method Post -Uri "$uri/approvals/$id" -ContentType 'application/json' `
+        -Body '{"action":"approve"}'
+}
+$turn.answer
+$saved = Invoke-RestMethod -Method Post -Uri "$uri/reports"
+Invoke-RestMethod -Uri "$uri/reports/$($saved.report_id)"
+```
+
+- `GET /v1/chats/{chat_id}` retrieves the transcript, attachment names, and pending approval. After a restart, use this endpoint to recover the interrupt ID and resume. Approvals past their deadline continue via the offline path.
+- Upload a file with `POST /v1/chats/{chat_id}/documents` using the multipart field `file`. Remove it with `DELETE /v1/chats/{chat_id}/documents/{name}`.
+- Use `reject` to decline a search or `edit` with replacement `args` to change a proposed search. An unknown chat returns HTTP 404. An overlapping operation or stale approval returns HTTP 409.
+- Streamlit shows a working indicator while an HTTP request is in progress. Activity summaries arrive when the API finishes the turn or pauses for approval.
+
+Run `python -m unittest -v test_workflow_api` for the HTTP and Streamlit regression checks using temporary SQLite storage.
+
+
 
 ## How it works
 
@@ -89,12 +135,13 @@ A web approval has a **30-second deadline**. The graph checkpoints the pending d
 
 ```mermaid
 flowchart LR
-    UI["Streamlit chat"] --> G["Compiled LangGraph workflow"]
+    UI["Streamlit chat"] -->|"HTTP requests"| API["FastAPI"]
+    API --> G["Compiled LangGraph workflow"]
     G --> C["SqliteSaver"]
     C --> CT["checkpoints and writes"]
-    UI --> CW["Chat workspace tables"]
+    API --> CW["Chat workspace tables"]
     G --> MCP["MCP report search and retrieval"]
-    UI -->|"Explicit save or report lookup"| MCP
+    API -->|"Explicit save or report lookup"| MCP
     MCP --> R["reports"]
     R -->|"Insert and delete triggers"| F["reports_fts"]
     F -->|"Ranked matches"| MCP
@@ -136,7 +183,10 @@ SQLite may display `research.sqlite3-wal` and `research.sqlite3-shm` beside the 
 | [agents/](agents/) | Planning, delegation, parallel research, tool execution, writing, review, and formatting. |
 | [tools/](tools/) | Document retrieval, evidence selection, Tavily, SQLite, and the MCP server and client. |
 | [models/](models/), [prompts/](prompts/), [schemas/](schemas/) | Model configuration, instructions, and structured outputs. |
-| [streamlit_app.py](streamlit_app.py), [main.py](main.py) | Frontend entry points and shared turn functions. |
+| [web_api/](web_api/) | FastAPI routes, error handling, and HTTP request and response schemas. |
+| [frontend/](frontend/) | Streamlit chat, the HTTP client, and the in-app guide. |
+| [services/](services/) | Chat execution, approval resumption, turn state, context reset, and report saving. |
+| [api.py](api.py), [streamlit_app.py](streamlit_app.py), [main.py](main.py) | API, Streamlit, and terminal launchers. |
 | [utils/workflow_runtime.py](utils/workflow_runtime.py) | Approval deadlines, handoff previews, and stream logging. |
 
 

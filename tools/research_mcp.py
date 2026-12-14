@@ -71,12 +71,16 @@ def get_research_report(report_id: str, config: RunnableConfig) -> str:
     return json.dumps(report, ensure_ascii=False)
 
 
+def fetch_saved_report(report_id: str, *, thread_id: str | None = None) -> dict | None:
+    return _call('get_research_report', {'report_id': report_id.strip(), 'thread_id': thread_id})
+
+
 def open_saved_report(report_id: str) -> str:
     """Return the saved text intact for an explicit user lookup by ID."""
     if not report_id.strip():
         return 'Use /report followed by a saved report ID.'
     try:
-        report = _call('get_research_report', {'report_id': report_id.strip()})
+        report = fetch_saved_report(report_id)
     except ResearchMCPError as exc:
         return str(exc)
     if report is None:

@@ -1,21 +1,18 @@
 """Terminal entry point with approval before web research."""
-import msvcrt
 import json
 import argparse
 import os
 import sys
 import time
-from langgraph.types import Command, Overwrite
-from langchain_core.messages import RemoveMessage
-from langgraph.graph.message import REMOVE_ALL_MESSAGES
+from langgraph.types import Command
 from graph import graph
 from utils.callbacks import TerminalCallbackHandler
 from agents.researcher_agent import TOOLS
-from tools.document_loader import load_documents, load_uploaded_documents
+from services.chat_state import make_payload, save_completed_report
 from tools.research_db import (
-    active_thread, new_thread, record_turn, conversation_history, reset_context_boundary,
+    active_thread, new_thread, record_turn, conversation_history,
 )#migrate_legacy
-from tools.research_mcp import ResearchMCPError, discover_mcp_tools, open_saved_report, save_research_report
+from tools.research_mcp import ResearchMCPError, discover_mcp_tools, open_saved_report
 from utils.workflow_runtime import approval_decision, log_stream_event, redact
 
 
@@ -24,6 +21,7 @@ def timed_input(prompt, deadline):
         return None
     print(prompt, end='', flush=True)
     if os.name == 'nt' and sys.stdin.isatty():
+        import msvcrt
         chars = []
         while time.time() < deadline:
             if not msvcrt.kbhit():
@@ -133,56 +131,11 @@ def run(query, documents=None, uploaded_documents=None, thread_id=None, trace_ha
     return answer
 
 
-def make_payload(query, documents=None, uploaded_documents=None, thread_id=None, *, scope_reports=False):
-    thread_id = thread_id or active_thread()
-    chunks = load_documents(documents or []) + load_uploaded_documents(uploaded_documents or [])
-    payload = {'query': query, 'document_chunks': chunks,
-               'report_thread_id': thread_id if scope_reports else None,
-               'documents_attached': bool(documents or uploaded_documents),
-               'document_notes': '',
-               'plan': '', 'is_simple': False, 'research_notes': '', 'draft': '',
-               'is_approved': False, 'review_feedback': '', 'revision_count': 0,
-               'final_output': '', 'tool_rounds': 0, 'approved_calls': [],
-               'web_approval': None, 'research_sources': [], 'research_saved': False,
-               'revision_started': False, 'supervisor_search_requested': False,
-               'supervisor_revision_search': False,
-               'delegation': '',
-               'revision_needs_research': True,
-               'research_tasks': [], 'approved_research_tasks': [],
-               'saved_reports': [],
-               'draft_sources': [],
-               'coverage_gaps': [], 'covered_objectives': [],
-               'approval_deadline': None, 'approval_status': '', 'followup_queries': [],
-               'supervisor_context': Overwrite([]), 'model_usage': Overwrite([]),
-               'web_search_failed': False,
-               'parallel_results': Overwrite([]),
-               'messages': [RemoveMessage(id=REMOVE_ALL_MESSAGES)],
-               'chat_history': [{key: turn[key] for key in ('query', 'answer')}
-                                for turn in conversation_history(thread_id, 6, for_model=True)]}
-    return payload
-
-
-def reset_context(thread_id):
-    """Start a new model context at the current turn without deleting visible history."""
-    cleared = make_payload('', thread_id=thread_id)
-    cleared['chat_history'] = []
-    graph.update_state(_config(thread_id), cleared, as_node='no_evidence')
-    reset_context_boundary(thread_id)
-
-
 def save_last(thread_id):
-    snapshot = graph.get_state(_config(thread_id))
-    state = snapshot.values or {}
-    if snapshot.next or snapshot.interrupts or not state.get('final_output'):
-        return 'No completed answer to save.'
-    if not state.get('is_approved'):
-        return 'The last answer did not pass review, so it was not saved.'
-    sources = list(state.get('research_sources', []))
-    sources.extend({'title': chunk.get('source', ''), 'url': '', 'chunk': chunk.get('chunk')}
-                   for chunk in state.get('document_chunks', [])[:8])
-    report = state['final_output']
     try:
-        report_id = save_research_report(thread_id, state['query'], report, sources)
+        report_id = save_completed_report(thread_id)
+    except ValueError as exc:
+        return str(exc)
     except ResearchMCPError as exc:
         return f'Could not confirm the report was saved. {exc}'
     return f'Saved report {report_id}.'
@@ -195,9 +148,9 @@ if __name__ == '__main__':
         parser.add_argument('--document', action='append', default=[], help='Document source; repeat up to five times')
         parser.add_argument('--trace-handoffs', action='store_true', help='Show longer agent output previews')
         args = parser.parse_args()
-        imported = migrate_legacy()
-        if imported:
-            print(f'[DB] Imported {imported} legacy notes; original JSONL retained.')
+        # imported = migrate_legacy()
+        # if imported:
+        #     print(f'[DB] Imported {imported} legacy notes; original JSONL retained.')
         thread_id = active_thread()
         print(f'[SESSION] {thread_id}  Commands: /save, /report <id>, /history, /new, /exit')
         print('[MCP] Available read-only tools:', ', '.join(discover_mcp_tools()) or 'none')
