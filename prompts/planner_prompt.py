@@ -77,7 +77,15 @@ plan: A concise, actionable research execution plan.
 is_simple: True if the writer can answer without retrieving external
 evidence. Answer length, number of concepts, and requested detail
 do not make this false.
+<<<<<<< HEAD
 research_tasks: Zero to three independent, focused search questions that preserve the named subject. Use an empty list for simple or document-only requests.
+=======
+research_tasks: For a broad in-depth request that needs research, give four to six
+short, distinct search questions. Cover how the subject works, concrete benefits
+or examples, and relevant tradeoffs. Keep the named subject in each question.
+For other research requests, give up to three questions. Use an empty list for
+simple or document-only requests.
+>>>>>>> master
 
 Do not include additional fields or commentary.
 """

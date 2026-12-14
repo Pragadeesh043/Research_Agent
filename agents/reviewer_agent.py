@@ -13,6 +13,11 @@ import re
 from agents.supervisor_agent import needs_current_evidence, has_relevant_source
 from tools.evidence_selection import select_sources
 from tools.document_loader import summary_requested
+<<<<<<< HEAD
+=======
+from utils.draft_validation import has_explanatory_text
+from tools.research_coverage import DEEP_REQUEST, report_objectives
+>>>>>>> master
 
 MAX_NOTES_CHARS = 4500  # ~1,100-1,300 tokens to protect a 4k context window
 
@@ -42,10 +47,26 @@ def create_reviewer_node(llm):
     def reviewer_agent(state: dict, config: RunnableConfig) -> dict:
         revision_count = state.get("revision_count", 0)
 
+<<<<<<< HEAD
         query = state.get("query", "")
         selected = select_sources(query, state.get('research_sources', []), state.get('research_tasks', []))
         notes = state.get('document_notes', '') or json.dumps(state.get('saved_reports', []), ensure_ascii=False)[:1500]
         draft = state.get("draft", "")
+=======
+        draft = state.get("draft", "")
+        if state.get('writer_missing_prose') or not has_explanatory_text(draft):
+            return {
+                'is_approved': False,
+                'review_feedback': 'Write an explanatory finding for each objective. Put citations after the claim.',
+                'revision_count': revision_count + 1,
+                'revision_started': False,
+                'revision_needs_research': False,
+                'writer_missing_prose': False,
+            }
+        query = state.get("query", "")
+        selected = select_sources(query, state.get('research_sources', []), state.get('research_tasks', []))
+        notes = state.get('document_notes', '') or json.dumps(state.get('saved_reports', []), ensure_ascii=False)[:1500]
+>>>>>>> master
         sources = state.get('research_sources', [])
         expired = state.get('approval_status') == 'expired'
         if not expired and needs_current_evidence(query) and not state.get('document_chunks') and not has_relevant_source(query, sources):
@@ -169,6 +190,19 @@ def create_reviewer_node(llm):
                 'Approve with empty feedback if you find no such defect. Do not require examples, '
                 'extra detail, or external citations unless requested.'
             )
+<<<<<<< HEAD
+=======
+        if DEEP_REQUEST.search(query) and not (state.get('document_chunks') and summary_requested(query)):
+            objectives = report_objectives(query, state.get('research_tasks', [])) if uses_source_ids else []
+            system_prompt += (
+                '\nFor this in-depth request, check for explanations of how the subject works '
+                'and concrete examples or tradeoffs where relevant. A heading or brief assertion '
+                'alone does not cover an objective. Name the specific shallow or missing topic '
+                'in feedback. Request more evidence only if the excerpts cannot support the repair.'
+            )
+            if objectives:
+                notes += '\nPlanned objectives: ' + json.dumps(objectives, ensure_ascii=False)
+>>>>>>> master
         messages = [
             SystemMessage(content=system_prompt +
                           '\nReview the answer at the scope requested by the user. An example or '

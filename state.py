@@ -33,6 +33,10 @@ class ResearchState(TypedDict, total=False):
     saved_reports: list[dict]
     draft_sources: list[dict]
     coverage_gaps: list[str]
+<<<<<<< HEAD
+=======
+    writer_missing_prose: bool
+>>>>>>> master
     covered_objectives: list[str]
     web_search_failed: bool
     documents_attached: bool

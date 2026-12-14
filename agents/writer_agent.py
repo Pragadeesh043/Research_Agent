@@ -36,6 +36,10 @@ from state import ResearchState
 from models.ollama_models import writing_model
 from prompts.writer_prompt import WRITER_PROMPT
 from utils.logger import log
+<<<<<<< HEAD
+=======
+from utils.draft_validation import has_explanatory_text
+>>>>>>> master
 from agents.supervisor_agent import needs_current_evidence, has_relevant_source
 import json
 import re
@@ -43,7 +47,11 @@ from tools.evidence_selection import select_sources, terms
 from tools.document_loader import summary_requested
 from schemas.research_draft import ResearchDraft
 from prompts.research_writer_prompt import RESEARCH_WRITER_PROMPT
+<<<<<<< HEAD
 from tools.research_coverage import report_objectives, objective_sources
+=======
+from tools.research_coverage import DEEP_REQUEST, report_objectives, objective_sources
+>>>>>>> master
 
 
 def write_research_report(state: ResearchState, config: RunnableConfig, selected: list[dict]) -> dict:
@@ -59,6 +67,10 @@ def write_research_report(state: ResearchState, config: RunnableConfig, selected
     gaps = []
     covered = []
     seen_findings = set()
+<<<<<<< HEAD
+=======
+    missing_prose = False
+>>>>>>> master
     model = writing_model.with_structured_output(ResearchDraft)
     for objective in objectives:
         packet = (selected if len(objectives) == 1 else
@@ -85,10 +97,20 @@ def write_research_report(state: ResearchState, config: RunnableConfig, selected
             report = None
         allowed = {record['id'] for record in records}
         findings = []
+<<<<<<< HEAD
+=======
+        citation_only = False
+>>>>>>> master
         if report:
             for section in report.sections:
                 finding = section.finding.strip()
                 identifiers = list(dict.fromkeys(section.source_ids))
+<<<<<<< HEAD
+=======
+                if not has_explanatory_text(finding):
+                    citation_only = True
+                    continue
+>>>>>>> master
                 if not finding or finding.casefold() in seen_findings or not identifiers or not set(identifiers) <= allowed:
                     continue
                 if ' ' not in objective and len(objectives) > 1 and not re.search(
@@ -105,10 +127,19 @@ def write_research_report(state: ResearchState, config: RunnableConfig, selected
             sections.extend(findings)
         else:
             gaps.append(objective)
+<<<<<<< HEAD
     if sections and (limits or gaps):
         sections.append('**Evidence limits:** ' + '; '.join(dict.fromkeys([*gaps, *limits])))
     return {'draft': '\n\n'.join(sections), 'draft_sources': draft_sources,
             'coverage_gaps': gaps, 'covered_objectives': covered}
+=======
+            missing_prose |= citation_only
+    if sections and (limits or gaps):
+        sections.append('**Evidence limits:** ' + '; '.join(dict.fromkeys([*gaps, *limits])))
+    return {'draft': '\n\n'.join(sections), 'draft_sources': draft_sources,
+            'coverage_gaps': gaps, 'covered_objectives': covered,
+            'writer_missing_prose': missing_prose}
+>>>>>>> master
 
 
 def writer_agent(
@@ -198,6 +229,14 @@ def writer_agent(
                     if text:
                         bullets.append('- ' + text.lstrip('-• '))
                 return {'draft': '\n'.join(bullets), 'draft_sources': []}
+<<<<<<< HEAD
+=======
+    if DEEP_REQUEST.search(state['query']) and not (has_documents and summary_requested(state['query'])):
+        evidence_policy += (
+            ' Organize the main ideas under distinct headings. Explain how each works, '
+            'why it matters, and give a concrete example or tradeoff where supported.'
+        )
+>>>>>>> master
     messages = [
         SystemMessage(content=(
             'Write a direct, complete answer to every part of the user query. ' + evidence_policy + ' '

@@ -124,5 +124,11 @@ models/*.safetensors
 *.sqlite
 *.sqlite3
 
+<<<<<<< HEAD
+=======
+*.sqlite3-shm
+*.sqlite3-wal
+
+>>>>>>> master
 *.md
 *.txt

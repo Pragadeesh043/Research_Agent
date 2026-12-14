@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 """Streamlit chat interface for the local LangGraph research workflow."""
 import json
 import re
@@ -359,3 +360,11 @@ with (st.bottom if hasattr(st, 'bottom') else st.container()):
                 drive(thread_id, query.strip())
             except Exception as exc:
                 st.error(f'Workflow failed: {exc}')
+=======
+"""Streamlit entry point for the research chat."""
+from frontend.streamlit_chat import run
+
+
+if __name__ == "__main__":
+    run()
+>>>>>>> master

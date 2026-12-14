@@ -1,10 +1,14 @@
 """Terminal entry point with approval before web research."""
+<<<<<<< HEAD
 import msvcrt
+=======
+>>>>>>> master
 import json
 import argparse
 import os
 import sys
 import time
+<<<<<<< HEAD
 from langgraph.types import Command, Overwrite
 from langchain_core.messages import RemoveMessage
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
@@ -16,6 +20,17 @@ from tools.research_db import (
     active_thread, new_thread, record_turn, conversation_history, reset_context_boundary,
 )#migrate_legacy
 from tools.research_mcp import ResearchMCPError, discover_mcp_tools, open_saved_report, save_research_report
+=======
+from langgraph.types import Command
+from graph import graph
+from utils.callbacks import TerminalCallbackHandler
+from agents.researcher_agent import TOOLS
+from services.chat_state import make_payload, save_completed_report
+from tools.research_db import (
+    active_thread, new_thread, record_turn, conversation_history,
+)#migrate_legacy
+from tools.research_mcp import ResearchMCPError, discover_mcp_tools, open_saved_report
+>>>>>>> master
 from utils.workflow_runtime import approval_decision, log_stream_event, redact
 
 
@@ -24,6 +39,10 @@ def timed_input(prompt, deadline):
         return None
     print(prompt, end='', flush=True)
     if os.name == 'nt' and sys.stdin.isatty():
+<<<<<<< HEAD
+=======
+        import msvcrt
+>>>>>>> master
         chars = []
         while time.time() < deadline:
             if not msvcrt.kbhit():
@@ -133,6 +152,7 @@ def run(query, documents=None, uploaded_documents=None, thread_id=None, trace_ha
     return answer
 
 
+<<<<<<< HEAD
 def make_payload(query, documents=None, uploaded_documents=None, thread_id=None, *, scope_reports=False):
     thread_id = thread_id or active_thread()
     chunks = load_documents(documents or []) + load_uploaded_documents(uploaded_documents or [])
@@ -183,6 +203,13 @@ def save_last(thread_id):
     report = state['final_output']
     try:
         report_id = save_research_report(thread_id, state['query'], report, sources)
+=======
+def save_last(thread_id):
+    try:
+        report_id = save_completed_report(thread_id)
+    except ValueError as exc:
+        return str(exc)
+>>>>>>> master
     except ResearchMCPError as exc:
         return f'Could not confirm the report was saved. {exc}'
     return f'Saved report {report_id}.'
@@ -195,9 +222,15 @@ if __name__ == '__main__':
         parser.add_argument('--document', action='append', default=[], help='Document source; repeat up to five times')
         parser.add_argument('--trace-handoffs', action='store_true', help='Show longer agent output previews')
         args = parser.parse_args()
+<<<<<<< HEAD
         imported = migrate_legacy()
         if imported:
             print(f'[DB] Imported {imported} legacy notes; original JSONL retained.')
+=======
+        # imported = migrate_legacy()
+        # if imported:
+        #     print(f'[DB] Imported {imported} legacy notes; original JSONL retained.')
+>>>>>>> master
         thread_id = active_thread()
         print(f'[SESSION] {thread_id}  Commands: /save, /report <id>, /history, /new, /exit')
         print('[MCP] Available read-only tools:', ', '.join(discover_mcp_tools()) or 'none')

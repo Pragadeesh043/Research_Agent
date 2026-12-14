@@ -5,7 +5,11 @@ from langchain_core.exceptions import OutputParserException
 import re
 
 from state import ResearchState
+<<<<<<< HEAD
 from models.ollama_models import reasoning_model
+=======
+from models.ollama_models import planner_model
+>>>>>>> master
 from prompts.planner_prompt import PLANNER_PROMPT
 from schemas.planner_schema import PlannerOutput
 from tools.research_coverage import report_objectives
@@ -54,7 +58,11 @@ def planner_agent(
     ]
 
     try:
+<<<<<<< HEAD
         output = reasoning_model.with_structured_output(PlannerOutput).invoke(messages, config=config)
+=======
+        output = planner_model.with_structured_output(PlannerOutput).invoke(messages, config=config)
+>>>>>>> master
     except OutputParserException:
         output = None
     if output is None:
@@ -68,7 +76,11 @@ def planner_agent(
     )
     is_simple = (output.is_simple or is_brief_general_explanation(query) or conceptual_followup
                  ) and not needs_current_evidence(query) and not SOURCE_REQUEST.search(query) and not EXPLICIT_LOOKUP.search(query)
+<<<<<<< HEAD
     research_tasks = [task.strip() for task in output.research_tasks[:3] if task.strip()]
+=======
+    research_tasks = [task.strip() for task in output.research_tasks if task.strip()]
+>>>>>>> master
     if not is_simple:
         research_tasks = report_objectives(query, research_tasks)
         if len(research_tasks) > 1 and all(' ' not in task for task in research_tasks):
