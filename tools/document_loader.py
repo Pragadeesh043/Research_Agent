@@ -52,11 +52,7 @@ def select_document_evidence(query: str, chunks: list[dict], limit: int = MAX_SE
     """Pick relevant excerpts from anywhere in the uploaded documents."""
     terms = set(re.findall(r'[a-z0-9]{3,}', query.casefold()))
     terms -= {'the', 'and', 'what', 'with', 'from', 'this', 'that', 'about', 'please',
-<<<<<<< HEAD
-              'using', 'attached', 'handbook', 'document', 'only', 'explain', 'fastapi',
-=======
               'using', 'attached', 'handbook', 'document', 'only', 'explain',
->>>>>>> master
               'for', 'are', 'was', 'were', 'does', 'which', 'would', 'tell', 'give'}
     if summary_requested(query):
         sections = []

@@ -11,11 +11,7 @@ from langchain_core.messages import (
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
 from utils.workflow_runtime import approval_decision, redact
-<<<<<<< HEAD
-from models.ollama_models import reasoning_model
-=======
 from models.ollama_models import researcher_model
->>>>>>> master
 from tools.search_tool import tavily_search
 from tools.research_mcp import READ_TOOLS, get_research_report, report_tool_config, search_research_reports
 
@@ -104,19 +100,11 @@ def researcher_agent(
             flush=True,
         )
 
-<<<<<<< HEAD
-        model = reasoning_model
-
-    else:
-        # Bind available tools to the LLM.
-        model = reasoning_model.bind_tools(
-=======
         model = researcher_model
 
     else:
         # Bind available tools to the LLM.
         model = researcher_model.bind_tools(
->>>>>>> master
             list(TOOLS.values())
         )
 
