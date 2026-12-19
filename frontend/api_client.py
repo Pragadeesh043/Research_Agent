@@ -11,7 +11,7 @@ class APIError(RuntimeError):
 
 
 def request(method: str, path: str, **kwargs):
-    base = os.getenv('RESEARCH_API_URL', 'http://127.0.0.1:8000').rstrip('/')
+    base = os.getenv('RESEARCH_API_URL', 'http://127.0.0.8:8080').rstrip('/')
     timeout = float(os.getenv('RESEARCH_API_TIMEOUT', '900'))
     try:
         response = httpx.request(method, base + '/v1' + path,

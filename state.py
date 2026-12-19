@@ -32,6 +32,7 @@ class ResearchState(TypedDict, total=False):
     report_thread_id: str | None
     saved_reports: list[dict]
     draft_sources: list[dict]
+    evaluation_evidence: list[str]
     coverage_gaps: list[str]
     writer_missing_prose: bool
     covered_objectives: list[str]

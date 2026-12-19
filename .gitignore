@@ -132,3 +132,5 @@ models/*.safetensors
 >>>>>>> master
 *.md
 *.txt
+!Evaluation/README.md
+!Evaluation/requirements.txt
